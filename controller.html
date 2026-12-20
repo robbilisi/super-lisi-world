@@ -346,6 +346,100 @@
     padding: 10px 18px; border-radius: 10px; border: 1px solid #ffd700;
     background: #1f2738; color: #ffd700; font-weight: 700; font-size: 13px;
   }
+
+  /* Spielstände & Handy-Memory-Card Overlay */
+  #saveOverlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: rgba(8, 11, 18, 0.92);
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    touch-action: auto;
+  }
+  #saveOverlay.open { display: flex; }
+  .save-sheet {
+    width: min(560px, 98vw);
+    max-height: 92vh;
+    background: #171e2c;
+    border: 2px solid #ffd700;
+    border-radius: 14px;
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    touch-action: pan-y;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.8);
+  }
+  .save-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .save-head h3 { margin: 0; color: #ffd700; font-size: 15px; }
+  .save-close {
+    background: #2c3548; color: #fff; border: 1px solid #596784;
+    border-radius: 8px; padding: 6px 11px; font-weight: 800; font-size: 12px;
+    touch-action: manipulation;
+  }
+  .save-toast-phone {
+    font-size: 12px; font-weight: 700; color: #7bed9f; min-height: 16px;
+  }
+  .mem-banner {
+    display: none;
+    background: #231f10;
+    border: 1.5px solid #ffd700;
+    border-radius: 10px;
+    padding: 8px 10px;
+    font-size: 12px;
+    color: #ffeaa7;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .mem-banner.show { display: flex; }
+  .mem-banner button {
+    background: #ffd700; color: #111; border: none; border-radius: 7px;
+    padding: 6px 10px; font-weight: 800; font-size: 12px; touch-action: manipulation;
+  }
+  .slot-card {
+    background: #101522;
+    border: 1px solid #2e3b55;
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .slot-card.act { border-color: #ffd700; background: #162033; }
+  .slot-top {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  }
+  .slot-name { font-weight: 800; color: #ffd700; font-size: 13.5px; display: flex; align-items: center; gap: 6px; }
+  .slot-badge { font-size: 10px; padding: 2px 6px; border-radius: 999px; background: #2ed573; color: #0a1a10; font-weight: 800; }
+  .slot-meta { font-size: 11.5px; color: #cbd5e1; line-height: 1.3; }
+  .slot-meta.empty { color: #7f8fa6; font-style: italic; }
+  .slot-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .slot-actions button {
+    background: #252e40; color: #fff; border: 1px solid #4c5a75;
+    border-radius: 7px; padding: 5px 9px; font-size: 11.5px; font-weight: 700;
+    touch-action: manipulation;
+  }
+  .slot-actions button.go { background: #2ed573; color: #0b1a10; border-color: #2ed573; }
+  .slot-actions button:disabled { opacity: 0.42; }
+  .save-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    flex-wrap: wrap; border-top: 1px solid #2e3b55; padding-top: 8px; font-size: 11px; color: #9aa5b8;
+  }
+  .save-foot button {
+    background: #1d293e; color: #70a1ff; border: 1px solid #3b537a;
+    border-radius: 7px; padding: 5px 9px; font-size: 11px; font-weight: 700; touch-action: manipulation;
+  }
 </style>
 </head>
 <body>
@@ -392,8 +486,9 @@
         <div class="ds-status" id="statusTxt">Verbinde mit Spiel...</div>
         <div class="ds-hint" id="gameHint">Steuerkreuz + A/B Springen</div>
         <div class="mini-tools">
-          <button class="mini-btn" id="fsBtn">⛶ Vollbild</button>
-          <button class="mini-btn on" id="vibBtn">📳 Haptik</button>
+          <button class="mini-btn" id="saveBtn" style="border-color:#2ed573;color:#7bed9f;">💾 Slots</button>
+          <button class="mini-btn" id="fsBtn">⛶ Voll</button>
+          <button class="mini-btn on" id="vibBtn">📳</button>
         </div>
       </div>
       <div class="sys-row">
@@ -426,6 +521,25 @@
           <span class="sub">⬆ Sprung</span>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<div id="saveOverlay">
+  <div class="save-sheet">
+    <div class="save-head">
+      <h3>💾 Spielstände (5 Slots)</h3>
+      <button class="save-close" id="closeSaveBtn">✕ Zurück</button>
+    </div>
+    <div class="save-toast-phone" id="saveToastPhone">Speichere, lade oder benenne Slots bequem am Handy!</div>
+    <div class="mem-banner" id="memCardBanner">
+      <span>🏖️ <b>Handy-Memory-Card bereit!</b> Auf diesem TV sind noch keine Spielstände.</span>
+      <button id="pushMemBtnTop">⬆ Handy-Stand auf TV laden</button>
+    </div>
+    <div id="phoneSlotsList"></div>
+    <div class="save-foot">
+      <span id="memCardInfo">📱 Handy-Memory-Card: bereit</span>
+      <button id="pushMemBtnFoot" style="display:none;">📱 Memory-Card → TV</button>
     </div>
   </div>
 </div>
@@ -481,6 +595,77 @@
     sendJson({ type: 'action', name });
   }
 
+  const MEM_CARD_KEY = 'superLisiWorld_phoneMemCard_v1';
+  let tvSaves = null;
+  let tvCanSaveNow = false;
+  const saveOverlay = document.getElementById('saveOverlay');
+  const saveToastPhone = document.getElementById('saveToastPhone');
+  const phoneSlotsList = document.getElementById('phoneSlotsList');
+  const memCardBanner = document.getElementById('memCardBanner');
+  const memCardInfo = document.getElementById('memCardInfo');
+  const pushMemBtnFoot = document.getElementById('pushMemBtnFoot');
+
+  function countFilledSlots(obj) {
+    if (!obj || !Array.isArray(obj.slots)) return 0;
+    return obj.slots.filter(s => s && s.data).length;
+  }
+  function loadPhoneMemCard() {
+    try {
+      const raw = localStorage.getItem(MEM_CARD_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return null;
+  }
+  function savePhoneMemCard(obj) {
+    if (!obj || countFilledSlots(obj) === 0) return;
+    try { localStorage.setItem(MEM_CARD_KEY, JSON.stringify(obj)); } catch (_) {}
+  }
+  function escHtml(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  function renderPhoneSaves() {
+    const mem = loadPhoneMemCard();
+    const memCount = countFilledSlots(mem);
+    const tvCount = countFilledSlots(tvSaves);
+    memCardBanner.classList.toggle('show', memCount > 0 && tvCount === 0);
+    memCardInfo.textContent = memCount > 0
+      ? ('📱 Handy-Memory-Card: ' + memCount + ' Spielstand' + (memCount > 1 ? 'e' : '') + ' gesichert ✓')
+      : '📱 Handy-Memory-Card: sichert automatisch beim Speichern';
+    pushMemBtnFoot.style.display = (memCount > 0 && tvCount > 0) ? 'inline-block' : 'none';
+
+    if (!tvSaves || !Array.isArray(tvSaves.slots)) {
+      phoneSlotsList.innerHTML = '<div class="slot-card"><div class="slot-meta empty">Verbinde mit Spielbildschirm...</div></div>';
+      return;
+    }
+    phoneSlotsList.innerHTML = tvSaves.slots.map((sl, i) => {
+      const isAct = tvSaves.activeSlot === i;
+      const d = sl.data;
+      let meta = '<div class="slot-meta empty">Leer – noch kein Spielstand</div>';
+      if (d) {
+        const chap = d.gameMode === 'smb2' ? '🌟 Subcon' : '🍄 K1';
+        const pwr = d.gameMode === 'smb2' ? ('♥ ' + (d.s2MaxHp || 2)) : (d.fire ? '⚜️ Feuer' : (d.big ? '⬆ Groß' : 'Normal'));
+        meta = '<div class="slot-meta"><b>' + chap + ' • Welt ' + d.world + '-' + d.stage + '</b>' +
+          (d.stageName ? ' (' + escHtml(d.stageName) + ')' : '') +
+          ' · <b>' + (d.score || 0) + '</b> Pkt · 🪙 ' + (d.coinCount || 0) + ' · ' + pwr +
+          (d.savedAt ? ' · ' + escHtml(d.savedAt) : '') + '</div>';
+      }
+      return '<div class="slot-card' + (isAct ? ' act' : '') + '">' +
+        '<div class="slot-top">' +
+          '<div class="slot-name"><span>' + (i + 1) + '. ' + escHtml(sl.name) + '</span>' +
+            (isAct ? '<span class="slot-badge">⭐ Auto</span>' : '') +
+          '</div>' +
+          '<div class="slot-actions">' +
+            (d ? '<button class="go" data-scmd="load" data-sidx="' + i + '">▶ Laden</button>' : '') +
+            '<button ' + (tvCanSaveNow ? '' : 'disabled ') + 'data-scmd="save" data-sidx="' + i + '">💾 Speichern</button>' +
+            '<button data-scmd="rename" data-sidx="' + i + '">✏️ Name</button>' +
+            (d ? '<button data-scmd="delete" data-sidx="' + i + '">🗑️</button>' : '') +
+          '</div>' +
+        '</div>' +
+        meta +
+      '</div>';
+    }).join('');
+  }
+
   function handleIncomingMsg(msg) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'status') {
@@ -500,6 +685,12 @@
       btnR.classList.toggle('car-mode', driving);
       btnRLabel.textContent = driving ? '🚪 Aussteigen!' : '🚗 VW up!';
       subX.textContent = driving ? '📣 Hupe' : '💋 Bussi';
+    } else if (msg.type === 'saveSync' && msg.saves) {
+      tvSaves = msg.saves;
+      tvCanSaveNow = !!msg.canSaveNow;
+      savePhoneMemCard(tvSaves);
+      if (msg.toast) saveToastPhone.textContent = msg.toast;
+      if (saveOverlay.classList.contains('open')) renderPhoneSaves();
     }
   }
 
@@ -693,6 +884,51 @@
     el.addEventListener('pointercancel', rel);
     el.addEventListener('pointerleave', rel);
   });
+
+  // ---- Spielstände & Handy-Memory-Card Steuerung ----
+  document.getElementById('saveBtn').addEventListener('click', () => {
+    haptic(14);
+    saveToastPhone.textContent = 'Wähle einen Slot zum Laden, Speichern oder Umbenennen:';
+    saveOverlay.classList.add('open');
+    sendJson({ type: 'saveCmd', cmd: 'request' });
+    renderPhoneSaves();
+  });
+  document.getElementById('closeSaveBtn').addEventListener('click', () => {
+    saveOverlay.classList.remove('open');
+  });
+  phoneSlotsList.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-scmd]');
+    if (!btn || btn.disabled) return;
+    const cmd = btn.dataset.scmd;
+    const idx = Number(btn.dataset.sidx);
+    haptic(16);
+    if (cmd === 'load') {
+      sendJson({ type: 'saveCmd', cmd: 'load', idx });
+      setTimeout(() => saveOverlay.classList.remove('open'), 280);
+    } else if (cmd === 'save') {
+      sendJson({ type: 'saveCmd', cmd: 'save', idx });
+    } else if (cmd === 'rename') {
+      const cur = (tvSaves && tvSaves.slots && tvSaves.slots[idx]) ? tvSaves.slots[idx].name : ('Slot ' + (idx + 1));
+      const next = prompt('Neuer Name für Slot ' + (idx + 1) + ':', cur);
+      if (next && next.trim()) {
+        sendJson({ type: 'saveCmd', cmd: 'rename', idx, name: next.trim().slice(0, 20) });
+      }
+    } else if (cmd === 'delete') {
+      const cur = (tvSaves && tvSaves.slots && tvSaves.slots[idx]) ? tvSaves.slots[idx].name : ('Slot ' + (idx + 1));
+      if (confirm('Spielstand in "' + cur + '" wirklich löschen?')) {
+        sendJson({ type: 'saveCmd', cmd: 'delete', idx });
+      }
+    }
+  });
+  function pushMemCardToTv(askConfirm) {
+    const mem = loadPhoneMemCard();
+    if (!mem || countFilledSlots(mem) === 0) return;
+    if (askConfirm && !confirm('Spielstände auf dem Fernseher mit deiner Handy-Memory-Card überschreiben?')) return;
+    haptic(22);
+    sendJson({ type: 'saveCmd', cmd: 'pushAll', saves: mem });
+  }
+  document.getElementById('pushMemBtnTop').addEventListener('click', () => pushMemCardToTv(false));
+  pushMemBtnFoot.addEventListener('click', () => pushMemCardToTv(true));
 
   // ---- Vollbild, Haptik, WakeLock & Rotate-Banner ----
   document.getElementById('dismissRotate').addEventListener('click', () => {
