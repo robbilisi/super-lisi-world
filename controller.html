@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Nintendo DS Controller • Super Lisi World</title>
+<style>
+  :root {
+    --shell-top: #2b303a;
+    --shell-bot: #171a21;
+    --shell-edge: #3e4554;
+    --btn-bg: #232731;
+    --btn-hi: #383f4f;
+    --accent-gold: #ffd700;
+    --accent-green: #2ed573;
+    --accent-red: #ff4757;
+    --accent-blue: #3742fa;
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0d1017;
+    color: #eef2f7;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  }
+  .ds-shell {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    background: linear-gradient(180deg, var(--shell-top) 0%, var(--shell-bot) 100%);
+    padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  }
+
+  /* Obere L / R Schultertasten im Nintendo-DS-Stil */
+  .shoulders {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    height: 46px;
+    flex-shrink: 0;
+  }
+  .shoulder-btn {
+    width: 30%;
+    max-width: 210px;
+    height: 40px;
+    border-radius: 18px 18px 8px 8px;
+    background: linear-gradient(180deg, #4b5263, #2b303b);
+    border: 2px solid #636d83;
+    color: #fff;
+    font-weight: 800;
+    font-size: 13px;
+    letter-spacing: 0.4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    box-shadow: 0 4px 0 #11141a, inset 0 1px 0 rgba(255,255,255,0.28);
+    transition: transform 0.04s, background 0.05s;
+  }
+  .shoulder-btn.active {
+    transform: translateY(3px);
+    background: linear-gradient(180deg, #ff9f43, #e67e22);
+    border-color: #ffd700;
+    color: #111;
+    box-shadow: 0 1px 0 #11141a;
+  }
+  .shoulder-btn.car-mode {
+    background: linear-gradient(180deg, #ff4757, #c0392b);
+    border-color: #ffd700;
+  }
+
+  .hinge-bar {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #9aa5b8;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+  .led {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ffa502;
+    box-shadow: 0 0 8px #ffa502;
+  }
+  .led.ok { background: #2ed573; box-shadow: 0 0 10px #2ed573; }
+  .led.err { background: #ff4757; box-shadow: 0 0 10px #ff4757; }
+
+  /* Hauptbereich: Links D-Pad, Mitte DS-Screen & Start/Select, Rechts X/Y/A/B */
+  .main-pad {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr minmax(145px, 240px) 1fr;
+    align-items: center;
+    gap: 10px;
+    min-height: 0;
+  }
+
+  .side-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    position: relative;
+  }
+
+  /* Lautsprecher-Punktmuster wie beim Nintendo DS Lite */
+  .speaker {
+    position: absolute;
+    top: 6px;
+    display: grid;
+    grid-template-columns: repeat(3, 4px);
+    gap: 5px;
+    opacity: 0.45;
+  }
+  .speaker.left { left: 10px; }
+  .speaker.right { right: 10px; }
+  .speaker span {
+    width: 4px; height: 4px; border-radius: 50%; background: #0a0c10;
+    box-shadow: 0 1px 0 rgba(255,255,255,0.18);
+  }
+
+  /* Klassisches Nintendo DS Steuerkreuz (D-Pad) mit Daumen-Gleiten */
+  .dpad-zone {
+    width: min(44vw, 220px);
+    height: min(44vw, 220px);
+    max-height: 76vh;
+    max-width: 76vh;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dpad-well {
+    width: 88%;
+    height: 88%;
+    border-radius: 50%;
+    background: radial-gradient(circle, #181c24 55%, #11141a 100%);
+    box-shadow: inset 0 4px 12px rgba(0,0,0,0.75), 0 1px 0 rgba(255,255,255,0.12);
+    position: relative;
+  }
+  .dpad-arm {
+    position: absolute;
+    background: linear-gradient(180deg, #3a404e, #242833);
+    border: 2px solid #101318;
+    box-shadow: inset 0 2px 2px rgba(255,255,255,0.16), 0 3px 6px rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #9ba5b8;
+    font-size: 18px;
+    font-weight: 900;
+    transition: background 0.04s, color 0.04s;
+  }
+  .dpad-up    { top: 7%; left: 33%; width: 34%; height: 34%; border-radius: 10px 10px 0 0; border-bottom: none; }
+  .dpad-down  { bottom: 7%; left: 33%; width: 34%; height: 34%; border-radius: 0 0 10px 10px; border-top: none; }
+  .dpad-left  { left: 7%; top: 33%; width: 34%; height: 34%; border-radius: 10px 0 0 10px; border-right: none; }
+  .dpad-right { right: 7%; top: 33%; width: 34%; height: 34%; border-radius: 0 10px 10px 0; border-left: none; }
+  .dpad-center {
+    position: absolute;
+    top: 33%; left: 33%; width: 34%; height: 34%;
+    background: radial-gradient(circle, #1d212b 35%, #2a303d 100%);
+    pointer-events: none;
+  }
+  .dpad-arm.active {
+    background: linear-gradient(180deg, #ffd700, #f39c12);
+    color: #111;
+  }
+
+  /* Mitte: Mini Nintendo DS Touchscreen + START / SELECT */
+  .center-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    height: 100%;
+    padding: 6px 0;
+    gap: 8px;
+  }
+  .ds-mini-screen {
+    width: 100%;
+    flex: 1;
+    max-height: 145px;
+    background: linear-gradient(180deg, #10192b, #080d18);
+    border: 3px solid #0e1118;
+    border-radius: 10px;
+    box-shadow: inset 0 0 14px rgba(0,0,0,0.9), 0 0 0 1px rgba(255,255,255,0.12);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    text-align: center;
+  }
+  .ds-title {
+    font-size: 11px;
+    font-weight: 900;
+    color: var(--accent-gold);
+    letter-spacing: 0.6px;
+  }
+  .ds-status {
+    font-size: 11px;
+    font-weight: 700;
+    color: #7bed9f;
+    line-height: 1.25;
+  }
+  .ds-hint {
+    font-size: 10px;
+    color: #a4b0be;
+  }
+  .mini-tools {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    justify-content: center;
+  }
+  .mini-btn {
+    flex: 1;
+    padding: 5px 6px;
+    border-radius: 6px;
+    border: 1px solid #3d4860;
+    background: #1b2438;
+    color: #dfe6e9;
+    font-size: 10px;
+    font-weight: 700;
+  }
+  .mini-btn.on { border-color: #2ed573; color: #7bed9f; }
+
+  .sys-row {
+    display: flex;
+    gap: 10px;
+    width: 100%;
+    justify-content: center;
+  }
+  .sys-btn {
+    flex: 1;
+    height: 30px;
+    border-radius: 15px;
+    background: linear-gradient(180deg, #3c4352, #232732);
+    border: 2px solid #11141a;
+    color: #dce2ec;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.7px;
+    box-shadow: 0 3px 0 #0c0e13, inset 0 1px 0 rgba(255,255,255,0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .sys-btn.active {
+    transform: translateY(2px);
+    background: #ffd700;
+    color: #111;
+    box-shadow: 0 1px 0 #0c0e13;
+  }
+
+  /* Rechts: Nintendo DS Raute (X oben, Y links, A rechts, B unten) */
+  .diamond-zone {
+    width: min(44vw, 224px);
+    height: min(44vw, 224px);
+    max-height: 76vh;
+    max-width: 76vh;
+    position: relative;
+  }
+  .ds-btn {
+    position: absolute;
+    width: 35%;
+    height: 35%;
+    border-radius: 50%;
+    border: 2.5px solid #101318;
+    background: radial-gradient(circle at 35% 30%, #444c5e, #20242e 75%);
+    box-shadow: 0 5px 0 #0d1016, inset 0 2px 3px rgba(255,255,255,0.22);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    transition: transform 0.04s, background 0.04s;
+  }
+  .ds-btn .letter { font-size: 20px; font-weight: 900; line-height: 1; }
+  .ds-btn .sub    { font-size: 9px; font-weight: 700; opacity: 0.85; margin-top: 2px; }
+
+  .btn-x { top: 2%;    left: 32.5%; }
+  .btn-y { top: 32.5%; left: 2%; }
+  .btn-a { top: 32.5%; right: 2%; }
+  .btn-b { bottom: 2%; left: 32.5%; }
+
+  .btn-b .letter, .btn-a .letter { color: #7bed9f; }
+  .btn-y .letter { color: #ff7f50; }
+  .btn-x .letter { color: #ff9ff3; }
+
+  .ds-btn.active {
+    transform: translateY(4px) scale(0.96);
+    box-shadow: 0 1px 0 #0d1016;
+  }
+  .btn-b.active, .btn-a.active { background: radial-gradient(circle, #2ed573, #1e8449); color: #0b1a10; }
+  .btn-b.active .letter, .btn-a.active .letter { color: #0b1a10; }
+  .btn-y.active { background: radial-gradient(circle, #ff7f50, #d35400); color: #111; }
+  .btn-y.active .letter { color: #111; }
+  .btn-x.active { background: radial-gradient(circle, #ff6b81, #c44569); color: #fff; }
+  .btn-x.active .letter { color: #fff; }
+
+  /* Hochkant-Hinweis (bleibt wegklickbar, falls gewünscht) */
+  #rotateHint {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 99;
+    background: rgba(10, 13, 22, 0.94);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    gap: 14px;
+  }
+  @media (orientation: portrait) and (max-width: 720px) {
+    #rotateHint.show { display: flex; }
+  }
+  #rotateHint .icon { font-size: 54px; animation: tilt 1.8s infinite ease-in-out; }
+  @keyframes tilt {
+    0%, 100% { transform: rotate(0deg); }
+    50% { transform: rotate(-90deg); }
+  }
+  #rotateHint button {
+    padding: 10px 18px; border-radius: 10px; border: 1px solid #ffd700;
+    background: #1f2738; color: #ffd700; font-weight: 700; font-size: 13px;
+  }
+</style>
+</head>
+<body>
+<div id="rotateHint" class="show">
+  <div class="icon">📱</div>
+  <h2 style="margin:0;color:#ffd700;">Bitte Handy quer drehen!</h2>
+  <p style="margin:0;color:#cbd5e1;max-width:300px;font-size:14px;">
+    Im Querformat hast du das echte <b>Nintendo DS</b> Feeling mit Steuerkreuz links und X / Y / A / B rechts.
+  </p>
+  <button id="dismissRotate">Trotzdem so spielen</button>
+</div>
+
+<div class="ds-shell">
+  <!-- Obere Schultertasten L & R -->
+  <div class="shoulders">
+    <div class="shoulder-btn" id="btnL" data-action="phone"><span>L</span><span>📞 Yvonne (30s)</span></div>
+    <div class="hinge-bar">
+      <span class="led" id="connLed"></span>
+      <span>NINTENDO DS • LISI</span>
+    </div>
+    <div class="shoulder-btn" id="btnR" data-action="car"><span>R</span><span id="btnRLabel">🚗 VW up!</span></div>
+  </div>
+
+  <!-- Haupt-Controller -->
+  <div class="main-pad">
+    <!-- LINKS: DS Steuerkreuz -->
+    <div class="side-col">
+      <div class="speaker left"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="dpad-zone" id="dpadZone">
+        <div class="dpad-well">
+          <div class="dpad-arm dpad-up" id="dpUp">▲</div>
+          <div class="dpad-arm dpad-down" id="dpDown">▼</div>
+          <div class="dpad-arm dpad-left" id="dpLeft">◀</div>
+          <div class="dpad-arm dpad-right" id="dpRight">▶</div>
+          <div class="dpad-center"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MITTE: Mini DS Screen + SELECT / START -->
+    <div class="center-col">
+      <div class="ds-mini-screen">
+        <div class="ds-title">SUPER LISI WORLD</div>
+        <div class="ds-status" id="statusTxt">Verbinde mit Spiel...</div>
+        <div class="ds-hint" id="gameHint">Steuerkreuz + A/B Springen</div>
+        <div class="mini-tools">
+          <button class="mini-btn" id="fsBtn">⛶ Vollbild</button>
+          <button class="mini-btn on" id="vibBtn">📳 Haptik</button>
+        </div>
+      </div>
+      <div class="sys-row">
+        <div class="sys-btn" data-action="mute">SELECT 🔇</div>
+        <div class="sys-btn" data-action="start">START ▶</div>
+      </div>
+      <div class="sys-row">
+        <div class="sys-btn" data-action="restart" style="height:24px;font-size:9px;opacity:0.85;">↻ NEUSTART</div>
+      </div>
+    </div>
+
+    <!-- RECHTS: Nintendo DS X / Y / A / B Raute -->
+    <div class="side-col">
+      <div class="speaker right"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      <div class="diamond-zone">
+        <div class="ds-btn btn-x" data-action="kiss">
+          <span class="letter">X</span>
+          <span class="sub" id="subX">💋 Bussi</span>
+        </div>
+        <div class="ds-btn btn-y" data-hold="shoot">
+          <span class="letter">Y</span>
+          <span class="sub">🔥 Feuer</span>
+        </div>
+        <div class="ds-btn btn-a" data-hold="jump" data-also="advance">
+          <span class="letter">A</span>
+          <span class="sub">⬆ Sprung</span>
+        </div>
+        <div class="ds-btn btn-b" data-hold="jump">
+          <span class="letter">B</span>
+          <span class="sub">⬆ Sprung</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const connLed = document.getElementById('connLed');
+  const statusTxt = document.getElementById('statusTxt');
+  const gameHint = document.getElementById('gameHint');
+  const btnR = document.getElementById('btnR');
+  const btnRLabel = document.getElementById('btnRLabel');
+  const subX = document.getElementById('subX');
+
+  let ws = null;
+  let peer = null;
+  let peerConn = null;
+  let vibEnabled = true;
+  let wakeLock = null;
+
+  const state = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
+  const holdCounts = { jump: new Set(), shoot: new Set() };
+
+  function haptic(ms = 14) {
+    if (vibEnabled && navigator.vibrate) {
+      try { navigator.vibrate(ms); } catch (_) {}
+    }
+  }
+
+  function isLinkOpen() {
+    if (peerConn && peerConn.open) return true;
+    return !!(ws && ws.readyState === 1);
+  }
+
+  function sendJson(obj) {
+    if (peerConn && peerConn.open) {
+      try { peerConn.send(obj); } catch (_) {}
+    } else if (ws && ws.readyState === 1) {
+      ws.send(JSON.stringify(obj));
+    }
+  }
+
+  let lastSent = '';
+  function pushState(force = false) {
+    const payload = JSON.stringify({ type: 'input', state });
+    if (force || payload !== lastSent) {
+      lastSent = payload;
+      if (isLinkOpen()) sendJson({ type: 'input', state: { ...state } });
+    }
+  }
+
+  function sendAction(name) {
+    haptic(18);
+    sendJson({ type: 'action', name });
+  }
+
+  function handleIncomingMsg(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'status') {
+      if (msg.games > 0) {
+        connLed.className = 'led ok';
+        const cTxt = msg.controllers > 1 ? (' (' + msg.controllers + ' Controller)') : '';
+        statusTxt.textContent = 'Verbunden mit Spiel ✓' + cTxt;
+        statusTxt.style.color = '#7bed9f';
+      } else {
+        connLed.className = 'led';
+        statusTxt.textContent = 'Warte auf Spiel-Fenster...';
+        statusTxt.style.color = '#ffd700';
+      }
+    } else if (msg.type === 'gameState') {
+      if (msg.label) gameHint.textContent = msg.label;
+      const driving = !!msg.driving;
+      btnR.classList.toggle('car-mode', driving);
+      btnRLabel.textContent = driving ? '🚪 Aussteigen!' : '🚗 VW up!';
+      subX.textContent = driving ? '📣 Hupe' : '💋 Bussi';
+    }
+  }
+
+  // Raum-ID (lokaler WLAN-Server: ?room=XXXX) ODER Direkt-Peer-ID (GitHub Pages / Urlaub ohne PC: ?peer=slw-XXXX)
+  const params = new URLSearchParams(location.search);
+  const urlRoom = (params.get('room') || '').trim().toUpperCase();
+  const urlPeer = (params.get('peer') || '').trim();
+
+  function loadPeerJsScript(cb) {
+    if (typeof window.Peer !== 'undefined') { cb(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    s.onload = cb;
+    s.onerror = () => {
+      connLed.className = 'led err';
+      statusTxt.textContent = 'PeerJS nicht ladbar (Internet prüfen)';
+      statusTxt.style.color = '#ff6b81';
+    };
+    document.head.appendChild(s);
+  }
+
+  function connectPeerMode() {
+    connLed.className = 'led';
+    statusTxt.textContent = 'Direkt-Verbindung (ohne PC)...';
+    statusTxt.style.color = '#ffa502';
+    loadPeerJsScript(() => {
+      try { if (peer) peer.destroy(); } catch (_) {}
+      peer = new window.Peer();
+      peer.on('open', () => {
+        statusTxt.textContent = 'Verbinde mit Bildschirm...';
+        peerConn = peer.connect(urlPeer, { reliable: true });
+        peerConn.on('open', () => {
+          connLed.className = 'led ok';
+          statusTxt.textContent = 'Direkt verbunden! Bereit 🎮';
+          statusTxt.style.color = '#7bed9f';
+          pushState(true);
+        });
+        peerConn.on('data', data => {
+          let msg = data;
+          if (typeof data === 'string') { try { msg = JSON.parse(data); } catch { return; } }
+          handleIncomingMsg(msg);
+        });
+        peerConn.on('close', () => {
+          connLed.className = 'led err';
+          statusTxt.textContent = 'Getrennt – verbinde neu...';
+          statusTxt.style.color = '#ff6b81';
+          setTimeout(connectPeerMode, 1800);
+        });
+        peerConn.on('error', () => {
+          connLed.className = 'led err';
+          statusTxt.textContent = 'Verbindungsfehler – neuer Versuch...';
+          statusTxt.style.color = '#ff6b81';
+          setTimeout(connectPeerMode, 2200);
+        });
+      });
+      peer.on('error', () => {
+        connLed.className = 'led err';
+        statusTxt.textContent = 'Warte auf TV/Spiel-Bildschirm...';
+        statusTxt.style.color = '#ff6b81';
+        setTimeout(connectPeerMode, 2200);
+      });
+    });
+  }
+
+  // WebSocket-Verbindung (lokaler Node.js WLAN-Server) mit automatischem Reconnect
+  function connectWsMode() {
+    const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    ws = new WebSocket(`${proto}//${location.host}/ws`);
+    connLed.className = 'led';
+    statusTxt.textContent = 'Verbinde...';
+    statusTxt.style.color = '#ffa502';
+
+    ws.onopen = () => {
+      sendJson({ type: 'hello', role: 'controller', room: urlRoom });
+      connLed.className = 'led ok';
+      statusTxt.textContent = urlRoom ? ('Verbunden [' + urlRoom + '] 🎮') : 'Verbunden! Bereit 🎮';
+      statusTxt.style.color = '#7bed9f';
+      pushState(true);
+    };
+
+    ws.onmessage = ev => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      handleIncomingMsg(msg);
+    };
+
+    ws.onclose = () => {
+      connLed.className = 'led err';
+      statusTxt.textContent = 'Getrennt – verbinde neu...';
+      statusTxt.style.color = '#ff6b81';
+      setTimeout(connectWsMode, 1200);
+    };
+    ws.onerror = () => { try { ws.close(); } catch (_) {} };
+  }
+
+  if (urlPeer) connectPeerMode();
+  else connectWsMode();
+
+  // ---- Nintendo DS Steuerkreuz (kontinuierliches Daumen-Gleiten!) ----
+  const dpadZone = document.getElementById('dpadZone');
+  const dpUp = document.getElementById('dpUp');
+  const dpDown = document.getElementById('dpDown');
+  const dpLeft = document.getElementById('dpLeft');
+  const dpRight = document.getElementById('dpRight');
+  let dpadPointerId = null;
+
+  function setDpad(l, r, u, d) {
+    const changed = state.left !== l || state.right !== r || state.up !== u || state.down !== d;
+    state.left = l; state.right = r; state.up = u; state.down = d;
+    dpLeft.classList.toggle('active', l);
+    dpRight.classList.toggle('active', r);
+    dpUp.classList.toggle('active', u);
+    dpDown.classList.toggle('active', d);
+    if (changed) {
+      if (l || r || u || d) haptic(10);
+      pushState();
+    }
+  }
+
+  function updateDpadFromPoint(clientX, clientY) {
+    const rect = dpadZone.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+    const dead = rect.width * 0.08;
+    if (dist < dead) { setDpad(false, false, false, false); return; }
+    const ang = Math.atan2(dy, dx); // -PI..PI (0 = rechts, PI/2 = unten)
+    const right = Math.abs(ang) < 1.05;
+    const left  = Math.abs(ang) > 2.09;
+    const down  = ang > 0.52 && ang < 2.62;
+    const up    = ang < -0.52 && ang > -2.62;
+    setDpad(left, right, up, down);
+  }
+
+  dpadZone.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    dpadPointerId = e.pointerId;
+    dpadZone.setPointerCapture(e.pointerId);
+    updateDpadFromPoint(e.clientX, e.clientY);
+  });
+  dpadZone.addEventListener('pointermove', e => {
+    if (e.pointerId !== dpadPointerId) return;
+    e.preventDefault();
+    updateDpadFromPoint(e.clientX, e.clientY);
+  });
+  const endDpad = e => {
+    if (e.pointerId !== dpadPointerId) return;
+    dpadPointerId = null;
+    setDpad(false, false, false, false);
+  };
+  dpadZone.addEventListener('pointerup', endDpad);
+  dpadZone.addEventListener('pointercancel', endDpad);
+
+  // ---- Halte-Buttons (A, B, Y) mit echtem Multi-Touch ----
+  document.querySelectorAll('[data-hold]').forEach(el => {
+    const key = el.dataset.hold;
+    const also = el.dataset.also;
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      el.classList.add('active');
+      holdCounts[key].add(e.pointerId);
+      state[key] = true;
+      haptic(14);
+      pushState();
+      if (also) sendJson({ type: 'action', name: also });
+    });
+    const rel = e => {
+      if (!holdCounts[key].has(e.pointerId)) return;
+      holdCounts[key].delete(e.pointerId);
+      el.classList.remove('active');
+      state[key] = holdCounts[key].size > 0;
+      pushState();
+    };
+    el.addEventListener('pointerup', rel);
+    el.addEventListener('pointercancel', rel);
+  });
+
+  // ---- Aktions-Buttons (X, L, R, START, SELECT, NEUSTART) ----
+  document.querySelectorAll('[data-action]').forEach(el => {
+    const act = el.dataset.action;
+    el.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      el.classList.add('active');
+      sendAction(act);
+    });
+    const rel = () => el.classList.remove('active');
+    el.addEventListener('pointerup', rel);
+    el.addEventListener('pointercancel', rel);
+    el.addEventListener('pointerleave', rel);
+  });
+
+  // ---- Vollbild, Haptik, WakeLock & Rotate-Banner ----
+  document.getElementById('dismissRotate').addEventListener('click', () => {
+    document.getElementById('rotateHint').classList.remove('show');
+  });
+
+  const fsBtn = document.getElementById('fsBtn');
+  fsBtn.addEventListener('click', async () => {
+    try {
+      if (!document.fullscreenElement) {
+        await document.documentElement.requestFullscreen();
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+        fsBtn.classList.add('on');
+      } else {
+        await document.exitFullscreen();
+        fsBtn.classList.remove('on');
+      }
+    } catch (_) {}
+  });
+
+  const vibBtn = document.getElementById('vibBtn');
+  vibBtn.addEventListener('click', () => {
+    vibEnabled = !vibEnabled;
+    vibBtn.classList.toggle('on', vibEnabled);
+    if (vibEnabled) haptic(20);
+  });
+
+  async function requestWakeLock() {
+    if ('wakeLock' in navigator) {
+      try { wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') requestWakeLock();
+  });
+  window.addEventListener('pointerdown', () => { if (!wakeLock) requestWakeLock(); }, { once: true });
+})();
+</script>
+</body>
+</html>

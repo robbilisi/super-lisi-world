@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Super Lisi World WLAN – Anleitung &amp; Schnellstart</title>
+<style>
+  :root {
+    --bg: #0f131c;
+    --card: #181f2e;
+    --card-hi: #1f293d;
+    --border: #2e3b55;
+    --gold: #ffd700;
+    --green: #2ed573;
+    --blue: #70a1ff;
+    --pink: #ff6b81;
+    --text: #eef2f7;
+    --muted: #a4b0be;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 28px 16px 48px;
+    background: radial-gradient(circle at top, #1b2540 0%, var(--bg) 60%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .hero {
+    background: linear-gradient(135deg, #1d2842, #141b2d);
+    border: 2px solid var(--gold);
+    border-radius: 16px;
+    padding: 24px 26px;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.45);
+  }
+  .hero h1 { margin: 0 0 8px; color: var(--gold); font-size: 28px; }
+  .hero p { margin: 0; color: #dbe4f0; font-size: 15px; }
+  .badge-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .badge {
+    background: #101726;
+    border: 1px solid var(--border);
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #dfe6e9;
+  }
+  .badge.ok { border-color: var(--green); color: #7bed9f; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 22px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+  }
+  .card h2 { margin: 0 0 12px; color: var(--gold); font-size: 19px; display: flex; align-items: center; gap: 8px; }
+  .steps { display: grid; gap: 12px; }
+  .step {
+    background: var(--card-hi);
+    border-left: 4px solid var(--green);
+    border-radius: 10px;
+    padding: 12px 15px;
+  }
+  .step strong { color: #fff; font-size: 15px; }
+  .step p { margin: 4px 0 0; color: #cbd5e1; font-size: 14px; }
+  .files { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+  .file-link {
+    display: block;
+    text-decoration: none;
+    background: #121826;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--text);
+    transition: border-color 0.15s, transform 0.12s;
+  }
+  .file-link:hover { border-color: var(--gold); transform: translateY(-2px); }
+  .file-link .fname { font-weight: 800; color: var(--blue); font-size: 14px; }
+  .file-link .fdesc { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .ds-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .ds-item {
+    background: #121826;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 13px;
+    font-size: 13.5px;
+  }
+  .ds-item b { color: var(--gold); }
+  .code {
+    font-family: Consolas, 'Courier New', monospace;
+    background: #0b0f18;
+    border: 1px solid #2c3852;
+    padding: 3px 7px;
+    border-radius: 6px;
+    color: #7bed9f;
+    font-size: 13px;
+  }
+  .tip {
+    background: #152138;
+    border: 1px solid #3742fa;
+    border-radius: 10px;
+    padding: 12px 15px;
+    font-size: 13.5px;
+    color: #dbeafe;
+  }
+  .chat-box {
+    background: linear-gradient(135deg, #24193d, #161c2e);
+    border: 1px solid #a29bfe;
+    border-radius: 12px;
+    padding: 16px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .btn {
+    display: inline-block;
+    text-decoration: none;
+    background: var(--gold);
+    color: #111;
+    font-weight: 800;
+    font-size: 13.5px;
+    padding: 9px 15px;
+    border-radius: 9px;
+    border: none;
+    cursor: pointer;
+  }
+  .btn.sec { background: #2c3852; color: #fff; border: 1px solid #52658c; }
+  .footer { text-align: center; color: var(--muted); font-size: 12px; margin-top: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1>🎮 Super Lisi World WLAN – Schnellstart nach dem Neustart</h1>
+    <p>
+      Alles für <b>PC / Laptop</b>, den <b>Nintendo-DS-Handy-Controller per QR-Code</b> und deinen <b>Samsung Smart TV</b>
+      liegt fixfertig im Ordner <span class="code">C:\Users\user\.gemini\antigravity\scratch\super_lisi_world_wlan</span>.
+    </p>
+    <div class="badge-row">
+      <span class="badge ok">✓ 52 NES-Level (32 SMB1 + 20 Subcon)</span>
+      <span class="badge ok">✓ ⚜️ Lilie · 🚗 VW up! (3× Boss-Bums) · 📞 Yvonne (30s Schutz) · ⭐ Sterne</span>
+      <span class="badge ok">✓ Nintendo-DS Handy-Controller (auch zu zweit im Co-Op!)</span>
+      <span class="badge ok">✓ Urlaubs- &amp; TV-Modus ganz ohne PC (GitHub Pages + WebRTC)</span>
+      <span class="badge ok">✓ 5 benennbare Spielstand-Slots (savegame.json + Backup)</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🚀 In 3 Schritten nach dem Windows-Neustart starten</h2>
+    <div class="steps">
+      <div class="step">
+        <strong>Schritt 1 – System einmal kurz prüfen</strong>
+        <p>
+          Öffne den Ordner <span class="code">super_lisi_world_wlan</span> und mache einen Doppelklick auf
+          <span class="code">CHECK-SYSTEM.bat</span>. Das Prüfprogramm kontrolliert Node.js, dein WLAN,
+          das Windows-Netzwerkprofil (Privat/Öffentlich), Port 3000 und die Firewall – und zeigt bei Bedarf
+          genaue Schritt-für-Schritt-Anleitungen auf Deutsch.
+        </p>
+      </div>
+      <div class="step">
+        <strong>Schritt 2 – Spiel &amp; WLAN-Server starten</strong>
+        <p>
+          Für PC/Laptop: Doppelklick auf <span class="code">START-SUPER-LISI-WORLD.bat</span>.<br>
+          Nur für den Samsung Smart TV (ohne Laptop-Browserfenster): Doppelklick auf <span class="code">START-NUR-SERVER-FUER-TV.bat</span>.<br>
+          Beim allerersten Start fragt eventuell die Windows-Firewall: dort einfach
+          <b>„Private Netzwerke zulassen“</b> anklicken. Das Server-Fenster während des Spielens offen lassen!
+        </p>
+      </div>
+      <div class="step">
+        <strong>Schritt 3 – QR-Code mit dem Handy scannen &amp; losspielen!</strong>
+        <p>
+          Kamera am Handy auf den QR-Code halten (Handy muss im <b>selben WLAN</b> sein!) → Link antippen →
+          Handy quer drehen → der <b>Nintendo DS Controller</b> verbindet sich über die eigene <b>Raum-ID</b>
+          exklusiv mit genau dem gescannten Bildschirm (PC oder TV), und der QR-Code schließt sich automatisch.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🏖️ Spielen im Urlaub &amp; auf jedem Fernseher (auch OHNE Laptop!)</h2>
+    <div class="tip" style="border-color:#ff9f43;background:#221b12;">
+      <b>Variante 1 – Direkt über GitHub Pages (kein PC nötig!):</b><br>
+      Öffne am <b>Samsung Smart TV</b> (Internet-Browser), am <b>Amazon Fire TV Stick</b> (Silk Browser) oder am Tablet einfach eure persönliche Adresse:<br>
+      <span class="code">https://robbilisi.github.io/super-lisi-world/</span><br>
+      Das Spiel erkennt automatisch, dass kein lokaler PC läuft, und schaltet in den <b>Direkt-Modus (WebRTC)</b>. Einfach mit <b>1 oder mehreren Handys</b> den QR-Code scannen – fertig!<br><br>
+      <b>Variante 2 – Handy auf den TV spiegeln + 2. Handy als Controller:</b><br>
+      Falls der Urlaubs-TV keinen guten Browser hat: Spiel auf Handy 1 öffnen und per <b>Smart View / AirPlay / Chromecast / HDMI-Adapter</b> auf den TV spiegeln. Handy 2 (und gerne auch Handy 3!) scannt den QR-Code vom TV als Nintendo-DS-Controller!<br><br>
+      <b>Variante 3 – Zu zweit im Co-Op (Feuer-Hilfe!):</b><br>
+      Einfach ein zweites Handy denselben QR-Code scannen lassen! Im Spiel erscheint <b>🎮 2 Controller ✓</b> – einer steuert Lisi, der andere feuert mit oder ruft VW up! &amp; Yvonne.<br><br>
+      <b>Variante 4 – 100 % Offline (ohne Internet):</b><br>
+      Die Einzeldatei <span class="code">super-lisi-world.html</span> funktioniert komplett ohne WLAN am Handy, Tablet oder Laptop.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📺 Spielen Zuhause auf dem Samsung Smart TV (mit WLAN-Server)</h2>
+    <div class="tip">
+      <b>Variante A (direkt im Samsung TV Browser – ganz ohne Kabel):</b><br>
+      1. Starte am PC/Laptop <span class="code">START-NUR-SERVER-FUER-TV.bat</span> im selben WLAN.<br>
+      2. Öffne am Samsung Smart TV die eingebaute <b>Internet-Browser-App</b> und gib einmalig die
+         <b>TV-Adresse</b> ein (z. B. <span class="code">http://10.0.0.1:3000/</span>) und speichere sie als Lesezeichen.<br>
+      3. Scanne den QR-Code vom Fernseher mit dem Handy (dank eigener <b>Raum-ID</b> steuert das Handy exklusiv den TV!).<br>
+      4. Klicke einmalig mit der TV-Fernbedienung auf den goldenen Button <b>📺 TV-Vollbild &amp; 🔊 Ton starten (1× OK)</b> –
+         das schaltet gleichzeitig <b>Vollbild</b> und den <b>TV-Ton</b> frei! Danach Fernbedienung weglegen und losspielen.
+         Über das kleine <b>⚙️ Menü / Beenden</b> oben rechts kommst du jederzeit wieder ins Menü.<br><br>
+      <b>Variante B (PC per HDMI oder Samsung Smart View):</b><br>
+      PC per <b>HDMI-Kabel</b> oder kabellos per <b>Windows-Taste + K</b> auf den TV übertragen und bequem mit dem Handy als DS-Controller spielen.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>💾 5 benennbare Spielstände (PC, Samsung TV &amp; Handy synchron!)</h2>
+    <div class="tip" style="border-color:#2ed573;background:#10221a;">
+      Klicke oben im Spiel auf <b>💾 Spielstände</b>:
+      <ul style="margin:6px 0 0;padding-left:18px;">
+        <li><b>5 Slots</b> (Standard: <i>Lisi, Robbi, Slot 3–5</i>), jeder über <b>✏️ Name</b> frei umbenennbar.</li>
+        <li>Speichert <b>Kapitel (1 oder Subcon), genaue Welt &amp; Stage, Punkte, Münzen, Groß/Feuer-Status &amp; Subcon-Herzen</b>.</li>
+        <li><b>⭐ Auto-Save</b> nach jedem geschafften Level und nach jeder Warp Zone.</li>
+        <li>Im WLAN werden alle 5 Slots automatisch in <span class="code">savegame.json</span> am Server gespeichert (PC &amp; Samsung TV teilen sich denselben Stand!).</li>
+        <li>Offline speichert das Spiel automatisch im Browser (<span class="code">localStorage</span>) – über <b>⬇ Backup (.json)</b> &amp; <b>⬆ Backup laden</b> lassen sich Spielstände jederzeit zwischen Handy und PC übertragen.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>🕹️ Nintendo DS Controller – Tastenbelegung</h2>
+    <div class="ds-grid">
+      <div class="ds-item"><b>Steuerkreuz (D-Pad):</b><br>Laufen (◀/▶), Ducken/Röhre/Auto verlassen (▼), Klettern/Tür (▲) – mit flüssigem Daumen-Gleiten!</div>
+      <div class="ds-item"><b>A &amp; B (rechts / unten):</b><br>⬆ Springen (A bestätigt auch Menüs/Weiter)</div>
+      <div class="ds-item"><b>Y (links):</b><br>🔥 Feuerball / Kometen &amp; Heben/Werfen in Subcon</div>
+      <div class="ds-item"><b>X (oben):</b><br>💋 Bussi schicken (im VW up!: 📣 Hupen!)</div>
+      <div class="ds-item"><b>L (Schultertaste links):</b><br>📞 Yvonne anrufen → sie ruft zurück für <b>30 Sekunden Unverwundbarkeit!</b></div>
+      <div class="ds-item"><b>R (Schultertaste rechts):</b><br>🚗 Schwarzen <b>VW up!</b> rufen / aussteigen (immun gegen Feuer &amp; <b>3× Boss anbumsen = K.O.!</b>)</div>
+      <div class="ds-item"><b>START / SELECT (Mitte):</b><br>▶ Start / Weiter · 🔇 Ton stumm · ↻ Neustart</div>
+      <div class="ds-item"><b>Mini-DS-Screen (Mitte):</b><br>Live-Levelanzeige, ⛶ Vollbild &amp; 📳 Haptik-Vibration</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>📂 Projekt-Dateien im Überblick</h2>
+    <div class="files">
+      <a class="file-link" href="file:///C:/Users/user/.gemini/antigravity/scratch/super_lisi_world_wlan/">
+        <div class="fname">📁 Projekt-Ordner öffnen</div>
+        <div class="fdesc">super_lisi_world_wlan im Explorer</div>
+      </a>
+      <a class="file-link" href="file:///C:/Users/user/.gemini/antigravity/scratch/super_lisi_world_wlan/CHECK-SYSTEM.bat">
+        <div class="fname">🩺 CHECK-SYSTEM.bat</div>
+        <div class="fdesc">Prüft Node.js, WLAN, Firewall &amp; liefert Anleitungen</div>
+      </a>
+      <a class="file-link" href="file:///C:/Users/user/.gemini/antigravity/scratch/super_lisi_world_wlan/START-SUPER-LISI-WORLD.bat">
+        <div class="fname">▶️ START-SUPER-LISI-WORLD.bat</div>
+        <div class="fdesc">Startet den Server &amp; öffnet das Spiel am PC</div>
+      </a>
+      <a class="file-link" href="file:///C:/Users/user/.gemini/antigravity/scratch/super_lisi_world_wlan/START-NUR-SERVER-FUER-TV.bat">
+        <div class="fname">📺 START-NUR-SERVER-FUER-TV.bat</div>
+        <div class="fdesc">Startet nur den Server (ideal für Samsung Smart TV)</div>
+      </a>
+      <a class="file-link" href="file:///C:/Users/user/.gemini/antigravity/scratch/super_lisi_world_wlan/super_lisi_world_wlan.html">
+        <div class="fname">🎮 super_lisi_world_wlan.html</div>
+        <div class="fdesc">Das Spiel inkl. QR-Code &amp; TV-Vollbild</div>
+      </a>
+      <a class="file-link" href="file:///C:/Users/user/.gemini/antigravity/scratch/super_lisi_world_wlan/controller.html">
+        <div class="fname">📱 controller.html</div>
+        <div class="fdesc">Nintendo-DS-Controller für das Smartphone</div>
+      </a>
+      <a class="file-link" href="file:///C:/Users/user/.gemini/antigravity/scratch/super_lisi_world_wlan/server.js">
+        <div class="fname">⚙️ server.js</div>
+        <div class="fdesc">Lokaler Zero-Dependency Node.js WebSocket-Server</div>
+      </a>
+    </div>
+  </div>
+
+  <div class="chat-box">
+    <div>
+      <div style="font-weight:800;color:#d6ccff;font-size:15px;">💬 Zurück zu unserem Antigravity-Chat nach dem Neustart</div>
+      <div style="font-size:13px;color:#cbd5e1;margin-top:4px;">
+        Unser Chat bleibt automatisch gespeichert! Öffne nach dem Neustart einfach wieder <b>Antigravity</b> und wähle diese Unterhaltung aus.<br>
+        Chat-ID: <span class="code" id="convId">ae2bedd9-368c-4907-bed8-2e6e39c0fc78</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <a class="btn" href="conversation://ae2bedd9-368c-4907-bed8-2e6e39c0fc78">🔗 In Antigravity öffnen</a>
+      <button class="btn sec" onclick="navigator.clipboard && navigator.clipboard.writeText('C:\\Users\\user\\.gemini\\antigravity\\scratch\\super_lisi_world_wlan'); this.textContent='✓ Ordnerpfad kopiert!';">📋 Ordnerpfad kopieren</button>
+    </div>
+  </div>
+
+  <div class="footer">
+    Gespeichert für Robbi &amp; Lisi • Super Lisi World WLAN 💛🐶🚗🎧📱
+  </div>
+</div>
+</body>
+</html>
