@@ -1349,6 +1349,7 @@ const isTouchCapable = ('ontouchstart' in window) || (navigator.maxTouchPoints >
 let touchMode = 'auto'; // 'auto' | 'on' | 'off'
 const touchState = { left:false, right:false, down:false, jump:false, shoot:false };
 const remoteState = { left:false, right:false, up:false, down:false, jump:false, shoot:false };
+let wlanWs = null, wlanInfo = null, wlanControllers = 0, lastRemoteLabel = '';
 const activeTouches = new Map();
 
 function syncTouchVisibility() {
@@ -6564,7 +6565,6 @@ if (isHttpServer) setTimeout(refreshTvAudioBanner, 800);
 // ============================================================================
 // WLAN + PC-FREIER WEBRTC (PEERJS) NINTENDO-DS HANDY-CONTROLLER & QR-CODE!
 // ============================================================================
-let wlanWs = null, wlanInfo = null, wlanControllers = 0, lastRemoteLabel = '';
 let remoteMode = 'none'; // 'ws' (lokaler Node-Server) | 'peer' (GitHub Pages / Urlaub ohne PC)
 let hostPeer = null, peerId = '', peerConns = [];
 const wlanRoomId = (() => {
@@ -6912,7 +6912,8 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
   }).catch(() => {
     hasLocalNodeServer = false;
     initPeerRemote();
-    setTimeout(() => { if (wlanControllers === 0) openQrModal(); }, 650);
+    // Auf Smart TV / PC direkt QR zeigen; direkt am Handy nicht im Weg stehen (jederzeit über DS-Controller öffnbar!)
+    if (!isTouchCapable) setTimeout(() => { if (wlanControllers === 0) openQrModal(); }, 650);
   });
 }
 
