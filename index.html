@@ -58,26 +58,48 @@
   .hs-list th { color:#ffd700; }
   #padStatus { color:#ff4757; font-weight:bold; }
   #padStatus.connected { color:#2ed573; }
-  .touch-ui { position:fixed; left:0; right:0; bottom:max(14px, env(safe-area-inset-bottom)); padding:0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); display:none; justify-content:space-between; align-items:flex-end; pointer-events:none; z-index:20; }
-  .touch-ui.visible { display:flex; }
-  .touch-group { display:flex; gap:10px; align-items:flex-end; pointer-events:auto; touch-action:none; }
-  .tbtn { width:62px; height:62px; border-radius:16px; border:2px solid rgba(255,255,255,0.45); background:rgba(20,24,32,0.58); color:#fff; font-size:24px; font-weight:bold; display:flex; align-items:center; justify-content:center; backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); box-shadow:0 4px 12px rgba(0,0,0,0.45); touch-action:none; }
-  .tbtn.jump { width:72px; height:72px; border-radius:50%; background:rgba(46,213,115,0.42); border-color:rgba(46,213,115,0.85); font-size:26px; }
-  .tbtn.shoot { width:58px; height:58px; border-radius:50%; background:rgba(255,107,53,0.42); border-color:rgba(255,159,26,0.85); font-size:22px; }
-  .tbtn.car-exit { background:rgba(52,152,219,0.58); border-color:#ffd700; font-size:25px; }
+  .touch-ui { position:fixed; inset:0; display:none; pointer-events:none; z-index:20; }
+  .touch-ui.visible { display:block; }
+  body.touch-switch .bar { max-width:calc(100vw - var(--side-w, 112px) * 2 - 12px); }
+  body.touch-switch #tvMenuToggle, body.touch-portrait #tvMenuToggle { display:none !important; }
+  /* Variante A: Nintendo-Switch-Seitenleisten im Querformat (0% Verdeckung!) */
+  .touch-rail { position:fixed; top:0; bottom:0; width:var(--side-w, 112px); background:linear-gradient(180deg,#1a2130,#111622); border-color:#2d3952; display:flex; flex-direction:column; justify-content:space-between; align-items:center; padding:max(10px, env(safe-area-inset-top)) 6px max(12px, env(safe-area-inset-bottom)) 6px; box-sizing:border-box; pointer-events:auto; touch-action:none; }
+  .touch-rail.left  { left:0; border-right:2px solid #2d3952; padding-left:max(6px, env(safe-area-inset-left)); }
+  .touch-rail.right { right:0; border-left:2px solid #2d3952; padding-right:max(6px, env(safe-area-inset-right)); }
+  .rail-mini-row { display:flex; gap:6px; justify-content:center; width:100%; }
+  .rail-pad-left { display:grid; grid-template-columns:1fr 1fr; gap:6px; width:100%; justify-items:center; align-items:center; }
+  .rail-pad-left .tbtn-down { grid-column:1 / -1; }
+  .rail-pad-right { display:flex; flex-direction:column; gap:10px; align-items:center; width:100%; }
+  .tbtn { width:46px; height:46px; border-radius:13px; border:2px solid rgba(255,255,255,0.38); background:#232c3f; color:#fff; font-size:20px; font-weight:bold; display:flex; align-items:center; justify-content:center; box-shadow:0 3px 8px rgba(0,0,0,0.45); touch-action:none; }
+  .tbtn.mini { width:40px; height:36px; border-radius:10px; font-size:16px; background:#1c2436; border-color:#4b5c7d; }
+  .tbtn.mini.phone { border-color:#ff6b81; }
+  .tbtn.mini.car   { border-color:#ff9f43; }
+  .tbtn.mini.kiss  { border-color:#ff9ff3; }
+  .tbtn.jump { width:62px; height:62px; border-radius:50%; background:rgba(46,213,115,0.48); border-color:rgba(46,213,115,0.92); font-size:24px; }
+  .tbtn.shoot { width:52px; height:52px; border-radius:50%; background:rgba(255,107,53,0.48); border-color:rgba(255,159,26,0.92); font-size:20px; }
+  .tbtn.car-exit { background:rgba(52,152,219,0.68); border-color:#ffd700; font-size:22px; }
   .tbtn.active { transform:scale(0.92); background:rgba(255,255,255,0.34); border-color:#ffd700; }
-  .tbtn.jump.active { background:rgba(46,213,115,0.78); }
-  .tbtn.shoot.active { background:rgba(255,107,53,0.82); }
+  .tbtn.jump.active { background:rgba(46,213,115,0.85); }
+  .tbtn.shoot.active { background:rgba(255,107,53,0.88); }
+
+  /* Variante B: Game-Boy / Nintendo-DS-Modus im Hochkant-Format (Oben Spiel, Unten Pad!) */
+  body.touch-portrait { justify-content:flex-start; padding-top:max(6px, env(safe-area-inset-top)); }
+  body.touch-portrait .touch-ui { top:auto; left:0; right:0; bottom:0; height:var(--deck-h, 225px); background:linear-gradient(180deg,#1a2130,#0f131d); border-top:2px solid #2d3952; display:none; padding:10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); box-sizing:border-box; }
+  body.touch-portrait .touch-ui.visible { display:flex; justify-content:space-between; align-items:stretch; gap:10px; pointer-events:auto; }
+  body.touch-portrait .touch-rail { position:static; width:48%; height:100%; background:transparent; border:none; padding:0; justify-content:space-between; }
+  body.touch-portrait .rail-pad-left { max-width:150px; gap:8px; }
+  body.touch-portrait .rail-pad-right { flex-direction:row; justify-content:center; align-items:center; gap:14px; }
+  body.touch-portrait .tbtn { width:56px; height:52px; font-size:22px; }
+  body.touch-portrait .tbtn.mini { width:48px; height:38px; font-size:17px; }
+  body.touch-portrait .tbtn.jump { width:72px; height:72px; font-size:26px; }
+  body.touch-portrait .tbtn.shoot { width:58px; height:58px; font-size:22px; }
+
   @media (max-width: 900px), (pointer: coarse) {
     .desk-hint, #padStatus { display:none; }
   }
   @media (max-height: 500px) and (pointer: coarse) {
-    .bar { margin-top:4px; gap:6px; }
-    button, .radio-wrap select { padding:3px 8px; font-size:12px; }
-    canvas { width:min(800px, calc(100vw - 8px), calc((100dvh - 42px) * 16 / 9)); border-width:2px; }
-    .tbtn { width:56px; height:56px; font-size:21px; }
-    .tbtn.jump { width:66px; height:66px; font-size:24px; }
-    .tbtn.shoot { width:52px; height:52px; font-size:20px; }
+    .bar { margin-top:4px; gap:5px; }
+    button, .radio-wrap select { padding:3px 7px; font-size:11.5px; }
   }
 </style>
 </head>
@@ -200,14 +222,26 @@
 </div>
 <script src="qrcode.js"></script>
 <div id="touchUI" class="touch-ui">
-  <div class="touch-group">
-    <div class="tbtn" data-act="left">◀</div>
-    <div class="tbtn" data-act="down">▼</div>
-    <div class="tbtn" data-act="right">▶</div>
+  <div class="touch-rail left">
+    <div class="rail-mini-row">
+      <div class="tbtn mini phone" data-tap="phone" title="Yvonne anrufen (30s Schutz)">📞</div>
+      <div class="tbtn mini car" data-tap="car" title="VW up! rufen / aussteigen">🚗</div>
+    </div>
+    <div class="rail-pad-left">
+      <div class="tbtn" data-act="left">◀</div>
+      <div class="tbtn" data-act="right">▶</div>
+      <div class="tbtn tbtn-down" data-act="down">▼</div>
+    </div>
   </div>
-  <div class="touch-group">
-    <div class="tbtn shoot" data-act="shoot">🔥</div>
-    <div class="tbtn jump" data-act="jump">▲</div>
+  <div class="touch-rail right">
+    <div class="rail-mini-row">
+      <div class="tbtn mini kiss" data-tap="kiss" title="Bussi / Hupe">💋</div>
+      <div class="tbtn mini" data-tap="menu" title="Vollbild / Menü">⚙</div>
+    </div>
+    <div class="rail-pad-right">
+      <div class="tbtn shoot" data-act="shoot">🔥</div>
+      <div class="tbtn jump" data-act="jump">▲</div>
+    </div>
   </div>
 </div>
 <script>
@@ -243,18 +277,32 @@ if (typeof CanvasRenderingContext2D !== 'undefined' && !CanvasRenderingContext2D
 const canvas = document.getElementById('game'), ctx = canvas.getContext('2d');
 function fitGameCanvas() {
   const tvFull = document.body.classList.contains('tv-full');
+  const isSwitch = document.body.classList.contains('touch-switch');
+  const isPortrait = document.body.classList.contains('touch-portrait');
   const barEl = document.querySelector('.bar');
   const barH = (!tvFull && barEl) ? (barEl.offsetHeight + 14) : 0;
-  const availW = Math.max(320, window.innerWidth - (tvFull ? 0 : 12));
-  const availH = Math.max(180, window.innerHeight - barH);
+  let availW = Math.max(260, window.innerWidth - (tvFull ? 0 : 12));
+  let availH = Math.max(150, window.innerHeight - barH);
+  if (isSwitch) {
+    const sideW = Math.max(96, Math.min(126, Math.floor(window.innerWidth * 0.165)));
+    document.documentElement.style.setProperty('--side-w', sideW + 'px');
+    availW = Math.max(240, window.innerWidth - sideW * 2 - 8);
+    availH = Math.max(150, window.innerHeight - barH - 4);
+  } else if (isPortrait) {
+    const deckH = Math.max(195, Math.min(265, Math.floor(window.innerHeight * 0.39)));
+    document.documentElement.style.setProperty('--deck-h', deckH + 'px');
+    availW = Math.max(240, window.innerWidth - 8);
+    availH = Math.max(140, window.innerHeight - barH - deckH - 12);
+  }
   let w = availW, h = w * 9 / 16;
   if (h > availH) { h = availH; w = h * 16 / 9; }
   canvas.style.width = Math.floor(w) + 'px';
   canvas.style.height = Math.floor(h) + 'px';
 }
-window.addEventListener('resize', fitGameCanvas);
-window.addEventListener('fullscreenchange', () => setTimeout(fitGameCanvas, 60));
-window.addEventListener('webkitfullscreenchange', () => setTimeout(fitGameCanvas, 60));
+window.addEventListener('resize', () => { if (typeof syncTouchVisibility === 'function') syncTouchVisibility(); else fitGameCanvas(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { if (typeof syncTouchVisibility === 'function') syncTouchVisibility(); else fitGameCanvas(); }, 80));
+window.addEventListener('fullscreenchange', () => setTimeout(() => { if (typeof syncTouchVisibility === 'function') syncTouchVisibility(); else fitGameCanvas(); }, 60));
+window.addEventListener('webkitfullscreenchange', () => setTimeout(() => { if (typeof syncTouchVisibility === 'function') syncTouchVisibility(); else fitGameCanvas(); }, 60));
 setTimeout(fitGameCanvas, 20);
 let gameMode = 'smb1'; // 'smb1' | 'smb2'
 let world = 1, stage = 1, score = 0, coinCount = 0, state = 'intro', camX = 0, camY = 0, fc = 0, showCfg = false, listen = null, muted = false;
@@ -1304,10 +1352,15 @@ const remoteState = { left:false, right:false, up:false, down:false, jump:false,
 const activeTouches = new Map();
 
 function syncTouchVisibility() {
-  const show = touchMode === 'on' || (touchMode === 'auto' && isTouchCapable);
+  const hasExt = (typeof wlanControllers !== 'undefined' && wlanControllers > 0);
+  const show = touchMode === 'on' || (touchMode === 'auto' && isTouchCapable && !hasExt);
+  const portrait = window.innerHeight > window.innerWidth;
   document.getElementById('touchUI').classList.toggle('visible', show);
+  document.body.classList.toggle('touch-switch', show && !portrait);
+  document.body.classList.toggle('touch-portrait', show && portrait);
   const lbl = touchMode === 'auto' ? 'Auto' : (touchMode === 'on' ? 'An' : 'Aus');
   document.getElementById('touchBtn').textContent = '📱 Touch: ' + lbl;
+  fitGameCanvas();
 }
 function toggleTouchUI() {
   touchMode = touchMode === 'auto' ? 'on' : (touchMode === 'on' ? 'off' : 'auto');
@@ -2886,14 +2939,36 @@ function actionAtPoint(x, y) {
   const btn = el && el.closest ? el.closest('.tbtn') : null;
   return btn ? btn.dataset.act : null;
 }
+function triggerTouchTap(tap) {
+  initAudio();
+  if (tap === 'phone' && state === 'playing' && !showCfg) callYvonne();
+  else if (tap === 'car' && state === 'playing' && !showCfg && gameMode === 'smb1' && !inCave) summonVWUp();
+  else if (tap === 'kiss' && state === 'playing' && !showCfg) {
+    if (vwUp.driving) { sfxHorn(); vwUp.honkT = 24; }
+    else triggerKiss(true);
+  } else if (tap === 'menu') {
+    toggleTvFullscreen();
+  }
+}
 touchUIEl.addEventListener('touchstart', e => {
   initAudio(); e.preventDefault();
   for (const t of e.changedTouches) {
-    const act = actionAtPoint(t.clientX, t.clientY);
-    if (act) activeTouches.set(t.identifier, act);
+    const el = document.elementFromPoint(t.clientX, t.clientY);
+    const btn = el && el.closest ? el.closest('.tbtn') : null;
+    if (btn && btn.dataset.tap) {
+      btn.classList.add('active');
+      setTimeout(() => btn.classList.remove('active'), 160);
+      triggerTouchTap(btn.dataset.tap);
+    } else if (btn && btn.dataset.act) {
+      activeTouches.set(t.identifier, btn.dataset.act);
+    }
   }
   refreshTouchState();
 }, { passive: false });
+touchUIEl.addEventListener('click', e => {
+  const btn = e.target && e.target.closest ? e.target.closest('.tbtn[data-tap]') : null;
+  if (btn && !isTouchCapable) triggerTouchTap(btn.dataset.tap);
+});
 touchUIEl.addEventListener('touchmove', e => {
   e.preventDefault();
   for (const t of e.changedTouches) {
@@ -6525,6 +6600,7 @@ function updateControllerBadgeUI(count, prevCount) {
     lastRemoteLabel = '';
     syncRemoteGameState();
     broadcastSaveSync();
+    syncTouchVisibility();
   } else {
     btn.classList.remove('ds-on');
     btn.textContent = '📱 DS-Controller';
@@ -6534,6 +6610,7 @@ function updateControllerBadgeUI(count, prevCount) {
         : 'QR-Code mit der Handy-Kamera scannen!';
       badge.style.color = '#ffd700';
     }
+    syncTouchVisibility();
   }
 }
 
