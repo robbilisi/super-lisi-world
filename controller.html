@@ -104,6 +104,10 @@
   }
   .led.ok { background: #2ed573; box-shadow: 0 0 10px #2ed573; }
   .led.err { background: #ff4757; box-shadow: 0 0 10px #ff4757; }
+  .ping-pill { font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 999px; background: #141923; border: 1px solid #39445a; color: #9aa5b8; letter-spacing: 0.3px; text-transform: none; }
+  .ping-pill.good { color: #2ed573; border-color: #2ed573; }
+  .ping-pill.mid  { color: #ffd700; border-color: #ffd700; }
+  .ping-pill.bad  { color: #ff6b81; border-color: #ff6b81; }
 
   /* Hauptbereich: Links D-Pad, Mitte DS-Screen & Start/Select, Rechts X/Y/A/B */
   .main-pad {
@@ -459,6 +463,7 @@
     <div class="hinge-bar">
       <span class="led" id="connLed"></span>
       <span>NINTENDO DS • LISI</span>
+      <span class="ping-pill" id="pingBadge">📶 -- ms</span>
     </div>
     <div class="shoulder-btn" id="btnR" data-action="car"><span>R</span><span id="btnRLabel">🚗 VW up!</span></div>
   </div>
@@ -552,12 +557,31 @@
   const btnR = document.getElementById('btnR');
   const btnRLabel = document.getElementById('btnRLabel');
   const subX = document.getElementById('subX');
+  const pingBadge = document.getElementById('pingBadge');
 
   let ws = null;
   let peer = null;
   let peerConn = null;
+  let peerWatchdog = null;
+  let peerRetryTimer = null;
+  let peerAttempts = 0;
   let vibEnabled = true;
   let wakeLock = null;
+  let livePingMs = 0;
+  let inputSeq = 0;
+  let dpadThrottleTimer = null;
+  let lastDpadSentAt = 0;
+
+  const PEER_ICE_CFG = {
+    config: {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+        { urls: 'stun:global.stun.twilio.com:3478' }
+      ]
+    }
+  };
 
   const state = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
   const holdCounts = { jump: new Set(), shoot: new Set() };
@@ -566,6 +590,13 @@
     if (vibEnabled && navigator.vibrate) {
       try { navigator.vibrate(ms); } catch (_) {}
     }
+  }
+
+  function updatePingUI(ms) {
+    livePingMs = Math.max(1, Math.min(999, Math.round(ms)));
+    if (!pingBadge) return;
+    pingBadge.textContent = '📶 ' + livePingMs + ' ms';
+    pingBadge.className = 'ping-pill ' + (livePingMs < 45 ? 'good' : (livePingMs < 110 ? 'mid' : 'bad'));
   }
 
   function isLinkOpen() {
@@ -582,13 +613,31 @@
   }
 
   let lastSent = '';
-  function pushState(force = false) {
-    const payload = JSON.stringify({ type: 'input', state });
-    if (force || payload !== lastSent) {
-      lastSent = payload;
-      if (isLinkOpen()) sendJson({ type: 'input', state: { ...state } });
+  function pushState(force = false, fromDpad = false) {
+    const sig = JSON.stringify(state);
+    if (!force && sig === lastSent) return;
+    // Adaptiver Stau-Schutz (Anti-Bufferbloat): bei schwächerem WLAN (>65ms) schnelles Daumen-Zittern sanft bündeln,
+    // Sprung/Feuer/Loslassen aber IMMER mit 0ms Verzögerung sofort senden!
+    const allReleased = !state.left && !state.right && !state.up && !state.down;
+    if (fromDpad && !force && !allReleased && livePingMs > 65) {
+      const gap = Math.min(40, Math.round(livePingMs * 0.35));
+      const elapsed = Date.now() - lastDpadSentAt;
+      if (elapsed < gap) {
+        clearTimeout(dpadThrottleTimer);
+        dpadThrottleTimer = setTimeout(() => pushState(true, false), gap - elapsed);
+        return;
+      }
     }
+    clearTimeout(dpadThrottleTimer);
+    lastSent = sig;
+    if (fromDpad) lastDpadSentAt = Date.now();
+    if (isLinkOpen()) sendJson({ type: 'input', seq: ++inputSeq, pingMs: livePingMs, state: { ...state } });
   }
+
+  // Regelmäßige Live-Ping-Messung (alle 2s) für Anzeige & adaptive Sprung-/Stau-Optimierung!
+  setInterval(() => {
+    if (isLinkOpen()) sendJson({ type: 'ping', t: Date.now() });
+  }, 2000);
 
   function sendAction(name) {
     haptic(18);
@@ -685,6 +734,8 @@
       btnR.classList.toggle('car-mode', driving);
       btnRLabel.textContent = driving ? '🚪 Aussteigen!' : '🚗 VW up!';
       subX.textContent = driving ? '📣 Hupe' : '💋 Bussi';
+    } else if (msg.type === 'pong' && typeof msg.t === 'number') {
+      updatePingUI(Date.now() - msg.t);
     } else if (msg.type === 'saveSync' && msg.saves) {
       tvSaves = msg.saves;
       tvCanSaveNow = !!msg.canSaveNow;
@@ -712,21 +763,51 @@
     document.head.appendChild(s);
   }
 
+  function schedulePeerRetry(delayMs = 2400) {
+    clearTimeout(peerWatchdog);
+    clearTimeout(peerRetryTimer);
+    peerRetryTimer = setTimeout(connectPeerMode, delayMs);
+  }
+
   function connectPeerMode() {
+    clearTimeout(peerWatchdog);
+    clearTimeout(peerRetryTimer);
+    peerAttempts++;
     connLed.className = 'led';
-    statusTxt.textContent = 'Direkt-Verbindung (ohne PC)...';
+    statusTxt.textContent = peerAttempts > 1
+      ? ('Verbinde erneut (Versuch ' + peerAttempts + ')...')
+      : 'Direkt-Verbindung (ohne PC)...';
     statusTxt.style.color = '#ffa502';
+    if (peerAttempts >= 3) {
+      gameHint.textContent = '💡 Keller-/Gast-WLAN blockt evtl. WebRTC → lokal per START-.bat nutzen!';
+    }
     loadPeerJsScript(() => {
       try { if (peer) peer.destroy(); } catch (_) {}
-      peer = new window.Peer();
+      peer = new window.Peer(PEER_ICE_CFG);
       peer.on('open', () => {
-        statusTxt.textContent = 'Verbinde mit Bildschirm...';
-        peerConn = peer.connect(urlPeer, { reliable: true });
+        statusTxt.textContent = peerAttempts > 1
+          ? ('Verbinde mit Bildschirm (#' + peerAttempts + ')...')
+          : 'Verbinde mit Bildschirm...';
+        peerConn = peer.connect(urlPeer, { reliable: true, serialization: 'json' });
+        // 5-Sekunden-Watchdog: verhindert endloses Hängen bei „Verbinde mit Bildschirm...“!
+        clearTimeout(peerWatchdog);
+        peerWatchdog = setTimeout(() => {
+          if (!peerConn || !peerConn.open) {
+            connLed.className = 'led err';
+            statusTxt.textContent = 'Zeitüberschreitung – neuer Versuch...';
+            statusTxt.style.color = '#ff6b81';
+            try { if (peerConn) peerConn.close(); } catch (_) {}
+            schedulePeerRetry(1200);
+          }
+        }, 5000);
         peerConn.on('open', () => {
+          clearTimeout(peerWatchdog);
+          peerAttempts = 0;
           connLed.className = 'led ok';
           statusTxt.textContent = 'Direkt verbunden! Bereit 🎮';
           statusTxt.style.color = '#7bed9f';
           pushState(true);
+          sendJson({ type: 'ping', t: Date.now() });
         });
         peerConn.on('data', data => {
           let msg = data;
@@ -737,20 +818,20 @@
           connLed.className = 'led err';
           statusTxt.textContent = 'Getrennt – verbinde neu...';
           statusTxt.style.color = '#ff6b81';
-          setTimeout(connectPeerMode, 1800);
+          schedulePeerRetry(1600);
         });
         peerConn.on('error', () => {
           connLed.className = 'led err';
           statusTxt.textContent = 'Verbindungsfehler – neuer Versuch...';
           statusTxt.style.color = '#ff6b81';
-          setTimeout(connectPeerMode, 2200);
+          schedulePeerRetry(2000);
         });
       });
       peer.on('error', () => {
         connLed.className = 'led err';
         statusTxt.textContent = 'Warte auf TV/Spiel-Bildschirm...';
         statusTxt.style.color = '#ff6b81';
-        setTimeout(connectPeerMode, 2200);
+        schedulePeerRetry(2200);
       });
     });
   }
@@ -769,6 +850,7 @@
       statusTxt.textContent = urlRoom ? ('Verbunden [' + urlRoom + '] 🎮') : 'Verbunden! Bereit 🎮';
       statusTxt.style.color = '#7bed9f';
       pushState(true);
+      sendJson({ type: 'ping', t: Date.now() });
     };
 
     ws.onmessage = ev => {
@@ -806,7 +888,7 @@
     dpDown.classList.toggle('active', d);
     if (changed) {
       if (l || r || u || d) haptic(10);
-      pushState();
+      pushState(false, true);
     }
   }
 
@@ -820,10 +902,11 @@
     const dead = rect.width * 0.08;
     if (dist < dead) { setDpad(false, false, false, false); return; }
     const ang = Math.atan2(dy, dx); // -PI..PI (0 = rechts, PI/2 = unten)
-    const right = Math.abs(ang) < 1.05;
-    const left  = Math.abs(ang) > 2.09;
-    const down  = ang > 0.52 && ang < 2.62;
-    const up    = ang < -0.52 && ang > -2.62;
+    // Sanfte 45°-Diagonalzone: Geduckt Weitergehen (Links/Rechts + Unten) voll erhalten, aber kein versehentliches Ducken beim waagrechten Laufen!
+    const right = Math.abs(ang) < 1.15;
+    const left  = Math.abs(ang) > 1.99;
+    const down  = ang > 0.78 && ang < 2.36;
+    const up    = ang < -0.78 && ang > -2.36;
     setDpad(left, right, up, down);
   }
 

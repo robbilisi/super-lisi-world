@@ -1350,6 +1350,7 @@ let touchMode = 'auto'; // 'auto' | 'on' | 'off'
 const touchState = { left:false, right:false, down:false, jump:false, shoot:false };
 const remoteState = { left:false, right:false, up:false, down:false, jump:false, shoot:false };
 let wlanWs = null, wlanInfo = null, wlanControllers = 0, lastRemoteLabel = '';
+let remotePingMs = 0, lastRemoteSeq = 0, coyoteT = 0, jumpBufT = 0, prevJumpIn = false;
 const activeTouches = new Map();
 
 function syncTouchVisibility() {
@@ -3080,6 +3081,14 @@ function update() {
   const D = keys[kMap.down] || keys['KeyS'] || pad[pMap.down] || touchState.down || remoteState.down;
   const J = keys[kMap.jump] || keys['ArrowUp'] || keys['KeyW'] || pad[pMap.jump] || touchState.jump || remoteState.jump || remoteState.up;
   const S = keys[kMap.shoot] || keys['ControlLeft'] || pad[pMap.shoot] || touchState.shoot || remoteState.shoot;
+  const justJ = !!(J && !prevJumpIn);
+  prevJumpIn = !!J;
+  // Ping-adaptiver Jump-Buffer & Coyote Time: bei höherem WLAN-Ping kein verschluckter Sprung an Kanten!
+  const pingBonusF = Math.min(5, Math.round((remotePingMs || 0) / 30));
+  if (P.gnd) coyoteT = 4 + pingBonusF;
+  else if (coyoteT > 0) coyoteT--;
+  if (justJ) jumpBufT = 5 + pingBonusF;
+  else if (jumpBufT > 0) jumpBufT--;
 
   if (D && P.gnd && !vwUp.driving) {
     const under = plats.find(p => !p.broken && (p.caveId || p.warp) && Math.abs((P.y + P.h) - p.y) <= 4 && P.x + P.w > p.x + 8 && P.x < p.x + p.w - 8);
@@ -3094,7 +3103,7 @@ function update() {
     if (L) { P.vx = Math.max(-7.4, P.vx - 0.65); P.dir = -1; }
     else if (R) { P.vx = Math.min(7.4, P.vx + 0.65); P.dir = 1; }
     else { P.vx *= 0.86; if (Math.abs(P.vx) < 0.15) P.vx = 0; }
-    if (J && P.gnd) { P.vy = -14.8; P.gnd = false; tone(220, 'triangle', 0.16, 0.06, 460); }
+    if ((J || jumpBufT > 0) && (P.gnd || coyoteT > 0)) { P.vy = -14.8; P.gnd = false; coyoteT = 0; jumpBufT = 0; tone(220, 'triangle', 0.16, 0.06, 460); }
     vwUp.wheelAng += P.vx * 0.17;
     if (Math.abs(P.vx) > 2.2 && fc % 6 === 0) {
       vwUp.smoke.push({ x: P.dir === 1 ? P.x - 2 : P.x + P.w + 2, y: P.y + P.h - 6, vx: -P.dir * 1.2, vy: -0.4 - Math.random() * 0.4, r: 3.5, life: 20 });
@@ -3111,8 +3120,8 @@ function update() {
     else if (R) { P.vx = onIceK1 ? Math.min(moveSpd, P.vx + 0.55) : moveSpd; P.dir = 1; }
     else P.vx = onIceK1 ? (Math.abs(P.vx) < 0.14 ? 0 : P.vx * 0.91) : 0;
 
-    if (J && P.gnd && canStandUp()) {
-      updateHitbox(false); P.vy = P.jmp; P.gnd = false; tone(260,'square',0.16,0.06,580);
+    if ((J || jumpBufT > 0) && (P.gnd || coyoteT > 0) && canStandUp()) {
+      updateHitbox(false); P.vy = P.jmp; P.gnd = false; coyoteT = 0; jumpBufT = 0; tone(260,'square',0.16,0.06,580);
     }
     updateIdleAndKiss(P.gnd && !L && !R && !D && !J && !S && !P.duck, plats, teas, false, foes);
   }
@@ -5713,10 +5722,15 @@ function updateSMB2() {
       P.duck = false;
       if (!J) s2.squatT = 0;
     }
-    if (J && P.gnd) {
+    const pingBonusS2 = Math.min(5, Math.round((remotePingMs || 0) / 30));
+    if (P.gnd) coyoteT = 4 + pingBonusS2;
+    else if (coyoteT > 0) coyoteT--;
+    if (justJ) jumpBufT = 5 + pingBonusS2;
+    else if (jumpBufT > 0) jumpBufT--;
+    if ((J || jumpBufT > 0) && (P.gnd || coyoteT > 0)) {
       const superJ = s2.squatT >= 32;
       P.vy = superJ ? -17.5 : -14;
-      P.gnd = false; P.duck = false; s2.squatT = 0;
+      P.gnd = false; P.duck = false; s2.squatT = 0; coyoteT = 0; jumpBufT = 0;
       tone(superJ ? 340 : 260, 'square', superJ ? 0.24 : 0.16, 0.07, superJ ? 860 : 580);
     }
 
@@ -6566,7 +6580,17 @@ if (isHttpServer) setTimeout(refreshTvAudioBanner, 800);
 // WLAN + PC-FREIER WEBRTC (PEERJS) NINTENDO-DS HANDY-CONTROLLER & QR-CODE!
 // ============================================================================
 let remoteMode = 'none'; // 'ws' (lokaler Node-Server) | 'peer' (GitHub Pages / Urlaub ohne PC)
-let hostPeer = null, peerId = '', peerConns = [];
+let hostPeer = null, peerId = '', peerConns = [], peerReady = false;
+const PEER_ICE_CFG = {
+  config: {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      { urls: 'stun:global.stun.twilio.com:3478' }
+    ]
+  }
+};
 const wlanRoomId = (() => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
@@ -6606,9 +6630,9 @@ function updateControllerBadgeUI(count, prevCount) {
     btn.textContent = '📱 DS-Controller';
     if (badge) {
       badge.textContent = remoteMode === 'peer'
-        ? 'QR-Code mit 1 oder mehreren Handys scannen (ohne PC)!'
+        ? (peerReady ? '🟢 Bereit – jetzt QR-Code mit dem Handy scannen (ohne PC)!' : '⏳ Bereite Direkt-Verbindung vor (einen Moment)...')
         : 'QR-Code mit der Handy-Kamera scannen!';
-      badge.style.color = '#ffd700';
+      badge.style.color = (remoteMode === 'peer' && peerReady) ? '#2ed573' : '#ffd700';
     }
     syncTouchVisibility();
   }
@@ -6812,19 +6836,26 @@ function syncRemoteGameState() {
   }
 }
 
-function initPeerRemote() {
-  if (remoteMode === 'peer' && hostPeer && !hostPeer.destroyed) return;
+function initPeerRemote(forceRestart = false) {
+  if (!forceRestart && remoteMode === 'peer' && hostPeer && !hostPeer.destroyed) return;
   remoteMode = 'peer';
+  peerReady = false;
   const startPeer = () => {
     try { if (hostPeer) hostPeer.destroy(); } catch (_) {}
-    hostPeer = new window.Peer(peerHostId);
+    hostPeer = new window.Peer(peerHostId, PEER_ICE_CFG);
     hostPeer.on('open', id => {
       peerId = id;
+      peerReady = true;
       if (document.getElementById('qrModal').classList.contains('open')) renderQrForPeer();
       updateControllerBadgeUI(peerConns.filter(c => c.open).length, wlanControllers);
     });
+    hostPeer.on('disconnected', () => {
+      peerReady = false;
+      try { if (hostPeer && !hostPeer.destroyed) hostPeer.reconnect(); } catch (_) {}
+    });
     hostPeer.on('connection', conn => {
       conn._state = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
+      conn._seq = 0;
       peerConns.push(conn);
       conn.on('open', () => {
         const prev = wlanControllers;
@@ -6836,7 +6867,12 @@ function initPeerRemote() {
         let msg = data;
         if (typeof data === 'string') { try { msg = JSON.parse(data); } catch { return; } }
         if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'input' && msg.state) {
+        if (msg.type === 'ping') {
+          try { conn.send({ type: 'pong', t: msg.t }); } catch (_) {}
+        } else if (msg.type === 'input' && msg.state) {
+          if (typeof msg.seq === 'number' && msg.seq < conn._seq) return;
+          if (typeof msg.seq === 'number') conn._seq = msg.seq;
+          if (typeof msg.pingMs === 'number' && msg.pingMs > 0) remotePingMs = remotePingMs ? (remotePingMs * 0.7 + msg.pingMs * 0.3) : msg.pingMs;
           conn._state = msg.state;
           recomputePeerInputs();
         } else if (msg.type === 'action') {
@@ -6854,7 +6890,10 @@ function initPeerRemote() {
       conn.on('close', onDrop);
       conn.on('error', onDrop);
     });
-    hostPeer.on('error', () => {});
+    hostPeer.on('error', () => {
+      peerReady = false;
+      setTimeout(() => { if (remoteMode === 'peer' && (!hostPeer || hostPeer.destroyed)) initPeerRemote(true); }, 3000);
+    });
   };
   if (typeof window.Peer !== 'undefined') {
     startPeer();
@@ -6869,6 +6908,7 @@ function initPeerRemote() {
 function initWlanRemote() {
   if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
   remoteMode = 'ws';
+  lastRemoteSeq = 0;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   wlanWs = new WebSocket(proto + '//' + location.host + '/ws');
   wlanWs.onopen = () => {
@@ -6877,9 +6917,14 @@ function initWlanRemote() {
   wlanWs.onmessage = ev => {
     let msg;
     try { msg = JSON.parse(ev.data); } catch { return; }
-    if (msg.type === 'status') {
+    if (msg.type === 'ping') {
+      if (wlanWs && wlanWs.readyState === 1) wlanWs.send(JSON.stringify({ type: 'pong', t: msg.t }));
+    } else if (msg.type === 'status') {
       updateControllerBadgeUI(msg.controllers || 0, wlanControllers);
     } else if (msg.type === 'input' && msg.state) {
+      if (typeof msg.seq === 'number' && msg.seq < lastRemoteSeq && (lastRemoteSeq - msg.seq) < 50) return;
+      if (typeof msg.seq === 'number') lastRemoteSeq = msg.seq;
+      if (typeof msg.pingMs === 'number' && msg.pingMs > 0) remotePingMs = remotePingMs ? (remotePingMs * 0.7 + msg.pingMs * 0.3) : msg.pingMs;
       const prevDown = remoteState.down;
       Object.assign(remoteState, msg.state);
       if (remoteState.down && !prevDown && state === 'playing' && !showCfg && gameMode === 'smb1' && vwUp.driving && !inCave) {
@@ -6917,8 +6962,29 @@ if (location.protocol === 'http:' || location.protocol === 'https:') {
   });
 }
 
-function loop() { update(); syncRemoteGameState(); draw(); requestAnimationFrame(loop); }
-loop();
+// Feste 60-Hz-Spiellogik mit V-Sync-Einrastung (butterweich auf 60Hz-PC/TV UND 90/120/144Hz-Handys!)
+const FIXED_STEP_MS = 1000 / 60;
+let lastFrameTime = 0, stepAccum = 0;
+function loop(now) {
+  const cur = (typeof now === 'number' && now > 0) ? now : Date.now();
+  if (!lastFrameTime) lastFrameTime = cur;
+  let dt = Math.min(100, Math.max(0, cur - lastFrameTime));
+  lastFrameTime = cur;
+  if (dt >= 15.2 && dt <= 18.2) dt = FIXED_STEP_MS;
+  else if (dt >= 7.2 && dt <= 9.4) dt = FIXED_STEP_MS * 0.5;
+  stepAccum += dt;
+  let steps = 0;
+  while (stepAccum >= FIXED_STEP_MS && steps < 4) {
+    update();
+    stepAccum -= FIXED_STEP_MS;
+    steps++;
+  }
+  if (steps >= 4) stepAccum = 0;
+  syncRemoteGameState();
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
 </script>
 </body>
 </html>
