@@ -6583,9 +6583,8 @@ let remoteMode = 'none'; // 'ws' (lokaler Node-Server) | 'peer' (GitHub Pages Cl
 let cloudMqtt = null, cloudBrokerIdx = 0, peerId = '', peerReady = false, cloudFailoverTimer = null;
 const cloudControllers = new Map();
 const CLOUD_BROKERS = [
-  'wss://broker.emqx.io:8084/mqtt',
   'wss://broker.hivemq.com:8884/mqtt',
-  'wss://test.mosquitto.org:8081'
+  'wss://broker.emqx.io:8084/mqtt'
 ];
 function createMiniMqttHost(url, subTopic, onOpen, onMsg, onClose) {
   function utf8Enc(s) {
@@ -6740,12 +6739,19 @@ function renderQrForIp(ip, port) {
 function renderQrForPeer() {
   const base = getBaseDirUrl();
   const activePeerId = peerId || peerHostId;
-  const ctrlUrl = base + 'controller.html?cloud=' + encodeURIComponent(activePeerId) + '&b=' + cloudBrokerIdx;
-  document.getElementById('qrUrlText').textContent = ctrlUrl + '  (Cloud-WSS ohne PC)';
-  document.getElementById('tvUrlText').textContent = base;
   const selRow = document.getElementById('qrIpRow');
   if (selRow) selRow.style.display = 'none';
+  document.getElementById('tvUrlText').textContent = base;
   const qrCanvas = document.getElementById('qrCanvas');
+  if (!peerReady) {
+    document.getElementById('qrUrlText').textContent = '⏳ Verbinde Spiel-Bildschirm (einen Moment)...';
+    const badge = document.getElementById('qrStatusBadge');
+    if (badge) { badge.textContent = '⏳ Verbinde Cloud-Kanal (bitte kurz warten)...'; badge.style.color = '#ffd700'; }
+    if (qrCanvas) { const qx = qrCanvas.getContext('2d'); if (qx) qx.clearRect(0, 0, qrCanvas.width, qrCanvas.height); }
+    return;
+  }
+  const ctrlUrl = base + 'controller.html?cloud=' + encodeURIComponent(activePeerId) + '&b=' + (cloudBrokerIdx % CLOUD_BROKERS.length);
+  document.getElementById('qrUrlText').textContent = ctrlUrl + '  (Cloud-WSS ohne PC)';
   if (typeof SimpleQR !== 'undefined' && qrCanvas) {
     try { SimpleQR.renderToCanvas(qrCanvas, ctrlUrl, { size: 210, quiet: 4 }); } catch (e) {}
   }
@@ -6939,7 +6945,7 @@ function initPeerRemote(forceRestart = false) {
       cloudBrokerIdx = (cloudBrokerIdx + 1) % CLOUD_BROKERS.length;
       initPeerRemote(true);
     }
-  }, 4000);
+  }, 6500);
   cloudMqtt = createMiniMqttHost(
     brokerUrl,
     toHostTopic,

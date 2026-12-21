@@ -571,9 +571,8 @@
   const ctrlCid = 'c_' + Math.random().toString(36).slice(2, 8);
 
   const CLOUD_BROKERS = [
-    'wss://broker.emqx.io:8084/mqtt',
     'wss://broker.hivemq.com:8884/mqtt',
-    'wss://test.mosquitto.org:8081'
+    'wss://broker.emqx.io:8084/mqtt'
   ];
 
   // Schlanker, abhängigkeitsfreier MQTT-3.1.1-über-WSS-Client (funktioniert durch jede Firewall, Keller-WLAN & 5G!)
@@ -794,8 +793,21 @@
     }).join('');
   }
 
+  let hostSeen = false;
+  let hostWaitTimer = null;
+  let helloRetryIv = null;
+
+  function markHostSeen() {
+    if (!hostSeen) {
+      hostSeen = true;
+      clearTimeout(hostWaitTimer);
+      clearInterval(helloRetryIv);
+    }
+  }
+
   function handleIncomingMsg(msg) {
     if (!msg || typeof msg !== 'object') return;
+    markHostSeen();
     if (msg.type === 'status') {
       if (msg.games > 0) {
         connLed.className = 'led ok';
@@ -815,6 +827,11 @@
       subX.textContent = driving ? '📣 Hupe' : '💋 Bussi';
     } else if (msg.type === 'pong' && typeof msg.t === 'number') {
       updatePingUI(Date.now() - msg.t);
+      if (connLed.className !== 'led ok') {
+        connLed.className = 'led ok';
+        statusTxt.textContent = 'Verbunden mit Spiel ✓';
+        statusTxt.style.color = '#7bed9f';
+      }
     } else if (msg.type === 'saveSync' && msg.saves) {
       tvSaves = msg.saves;
       tvCanSaveNow = !!msg.canSaveNow;
@@ -835,23 +852,46 @@
 
   function connectCloudMode() {
     clearTimeout(cloudRetryTimer);
+    clearTimeout(hostWaitTimer);
+    clearInterval(helloRetryIv);
     if (mqttClient) { mqttClient.close(); mqttClient = null; }
     mqttReady = false;
+    hostSeen = false;
     connLed.className = 'led';
-    statusTxt.textContent = 'Verbinde (Cloud-WSS)...';
+    statusTxt.textContent = 'Verbinde (Cloud ' + ((cloudBrokerIdx % CLOUD_BROKERS.length) + 1) + ')...';
     statusTxt.style.color = '#ffa502';
     const brokerUrl = CLOUD_BROKERS[cloudBrokerIdx % CLOUD_BROKERS.length];
+    clearTimeout(hostWaitTimer);
+    hostWaitTimer = setTimeout(() => {
+      if (!hostSeen && mqttClient) {
+        cloudBrokerIdx = (cloudBrokerIdx + 1) % CLOUD_BROKERS.length;
+        connectCloudMode();
+      }
+    }, 4500);
     mqttClient = createMiniMqtt(
       brokerUrl,
       cloudToCtrl,
       () => {
         mqttReady = true;
-        connLed.className = 'led ok';
-        statusTxt.textContent = 'Verbunden! Bereit 🎮';
-        statusTxt.style.color = '#7bed9f';
-        sendJson({ type: 'hello', role: 'controller' });
+        connLed.className = 'led';
+        statusTxt.textContent = 'Suche Spiel-Bildschirm...';
+        statusTxt.style.color = '#ffd700';
+        const announce = () => {
+          if (!mqttClient || !mqttClient.isOpen()) return;
+          sendJson({ type: 'hello', role: 'controller' });
+          sendJson({ type: 'ping', t: Date.now() });
+        };
+        announce();
         pushState(true);
-        sendJson({ type: 'ping', t: Date.now() });
+        clearInterval(helloRetryIv);
+        helloRetryIv = setInterval(() => { if (!hostSeen) announce(); else clearInterval(helloRetryIv); }, 1100);
+        clearTimeout(hostWaitTimer);
+        hostWaitTimer = setTimeout(() => {
+          if (!hostSeen && mqttClient) {
+            cloudBrokerIdx = (cloudBrokerIdx + 1) % CLOUD_BROKERS.length;
+            connectCloudMode();
+          }
+        }, 3800);
       },
       raw => {
         let msg;
@@ -861,10 +901,14 @@
       },
       () => {
         mqttReady = false;
+        hostSeen = false;
+        clearTimeout(hostWaitTimer);
+        clearInterval(helloRetryIv);
         connLed.className = 'led err';
         statusTxt.textContent = 'Getrennt – verbinde neu...';
         statusTxt.style.color = '#ff6b81';
-        cloudRetryTimer = setTimeout(connectCloudMode, 1600);
+        cloudBrokerIdx = (cloudBrokerIdx + 1) % CLOUD_BROKERS.length;
+        cloudRetryTimer = setTimeout(connectCloudMode, 1200);
       }
     );
   }
