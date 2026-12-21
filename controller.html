@@ -560,28 +560,107 @@
   const pingBadge = document.getElementById('pingBadge');
 
   let ws = null;
-  let peer = null;
-  let peerConn = null;
-  let peerWatchdog = null;
-  let peerRetryTimer = null;
-  let peerAttempts = 0;
+  let mqttClient = null;
+  let mqttReady = false;
   let vibEnabled = true;
   let wakeLock = null;
   let livePingMs = 0;
   let inputSeq = 0;
   let dpadThrottleTimer = null;
   let lastDpadSentAt = 0;
+  const ctrlCid = 'c_' + Math.random().toString(36).slice(2, 8);
 
-  const PEER_ICE_CFG = {
-    config: {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun.cloudflare.com:3478' },
-        { urls: 'stun:global.stun.twilio.com:3478' }
-      ]
+  const CLOUD_BROKERS = [
+    'wss://broker.emqx.io:8084/mqtt',
+    'wss://broker.hivemq.com:8884/mqtt',
+    'wss://test.mosquitto.org:8081'
+  ];
+
+  // Schlanker, abhängigkeitsfreier MQTT-3.1.1-über-WSS-Client (funktioniert durch jede Firewall, Keller-WLAN & 5G!)
+  function createMiniMqtt(url, subTopic, onOpen, onMsg, onClose) {
+    function utf8Enc(s) {
+      if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s);
+      const u = unescape(encodeURIComponent(s)), a = new Uint8Array(u.length);
+      for (let i = 0; i < u.length; i++) a[i] = u.charCodeAt(i);
+      return a;
     }
-  };
+    function utf8Dec(b) {
+      if (typeof TextDecoder !== 'undefined') return new TextDecoder().decode(b);
+      let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+      try { return decodeURIComponent(escape(s)); } catch (_) { return s; }
+    }
+    function encLen(n) {
+      const o = []; do { let b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; o.push(b); } while (n > 0);
+      return o;
+    }
+    function encStr(s) {
+      const b = utf8Enc(s), o = new Uint8Array(2 + b.length);
+      o[0] = (b.length >> 8) & 255; o[1] = b.length & 255; o.set(b, 2); return o;
+    }
+    function cat(parts) {
+      let n = 0; parts.forEach(p => n += p.length);
+      const o = new Uint8Array(n); let off = 0;
+      parts.forEach(p => { o.set(p, off); off += p.length; }); return o;
+    }
+    const sock = new WebSocket(url, 'mqtt');
+    sock.binaryType = 'arraybuffer';
+    let rx = new Uint8Array(0), pingIv = null, closed = false, connacked = false;
+    const cid = 'rlc_' + Math.random().toString(36).slice(2, 10);
+    const api = {
+      isOpen: () => connacked && sock.readyState === 1,
+      publish(topic, obj) {
+        if (!connacked || sock.readyState !== 1) return;
+        const body = cat([encStr(topic), utf8Enc(typeof obj === 'string' ? obj : JSON.stringify(obj))]);
+        sock.send(cat([new Uint8Array([0x30, ...encLen(body.length)]), body]));
+      },
+      close() {
+        closed = true; clearInterval(pingIv);
+        try { sock.close(); } catch (_) {}
+      }
+    };
+    sock.onopen = () => {
+      const body = cat([new Uint8Array([0, 4, 77, 81, 84, 84, 4, 2, 0, 30]), encStr(cid)]);
+      sock.send(cat([new Uint8Array([0x10, ...encLen(body.length)]), body]));
+    };
+    sock.onmessage = ev => {
+      const chunk = new Uint8Array(ev.data);
+      rx = cat([rx, chunk]);
+      let off = 0;
+      while (off + 2 <= rx.length) {
+        const hdr = rx[off];
+        let mult = 1, rem = 0, idx = off + 1, done = false;
+        while (idx < rx.length) {
+          const b = rx[idx++]; rem += (b & 127) * mult;
+          if ((b & 128) === 0) { done = true; break; }
+          mult *= 128; if (mult > 2097152) { sock.close(); return; }
+        }
+        if (!done || idx + rem > rx.length) break;
+        const pType = hdr & 0xF0;
+        const body = rx.subarray(idx, idx + rem);
+        if (pType === 0x20 && body[1] === 0 && !connacked) {
+          connacked = true;
+          const sb = cat([new Uint8Array([0, 1]), encStr(subTopic), new Uint8Array([0])]);
+          sock.send(cat([new Uint8Array([0x82, ...encLen(sb.length)]), sb]));
+          pingIv = setInterval(() => { if (sock.readyState === 1) sock.send(new Uint8Array([0xC0, 0x00])); }, 20000);
+          onOpen(api);
+        } else if (pType === 0x30) {
+          const tLen = (body[0] << 8) | body[1];
+          const qos = (hdr >> 1) & 3;
+          const pStart = 2 + tLen + (qos > 0 ? 2 : 0);
+          onMsg(utf8Dec(body.subarray(pStart)));
+        }
+        off = idx + rem;
+      }
+      rx = rx.subarray(off);
+    };
+    const drop = () => {
+      clearInterval(pingIv); connacked = false;
+      if (!closed) { closed = true; onClose(); }
+    };
+    sock.onclose = drop;
+    sock.onerror = () => { try { sock.close(); } catch (_) {} };
+    return api;
+  }
 
   const state = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
   const holdCounts = { jump: new Set(), shoot: new Set() };
@@ -600,13 +679,13 @@
   }
 
   function isLinkOpen() {
-    if (peerConn && peerConn.open) return true;
+    if (mqttClient && mqttClient.isOpen()) return true;
     return !!(ws && ws.readyState === 1);
   }
 
   function sendJson(obj) {
-    if (peerConn && peerConn.open) {
-      try { peerConn.send(obj); } catch (_) {}
+    if (mqttClient && mqttClient.isOpen()) {
+      mqttClient.publish(cloudToHost, Object.assign({ cid: ctrlCid }, obj));
     } else if (ws && ws.readyState === 1) {
       ws.send(JSON.stringify(obj));
     }
@@ -745,96 +824,53 @@
     }
   }
 
-  // Raum-ID (lokaler WLAN-Server: ?room=XXXX) ODER Direkt-Peer-ID (GitHub Pages / Urlaub ohne PC: ?peer=slw-XXXX)
+  // Raum-ID (lokaler WLAN-Server: ?room=XXXX) ODER Cloud-Raum (GitHub Pages / überall ohne PC: ?cloud=XXXX oder ?peer=XXXX)
   const params = new URLSearchParams(location.search);
   const urlRoom = (params.get('room') || '').trim().toUpperCase();
-  const urlPeer = (params.get('peer') || '').trim();
+  const urlCloud = (params.get('cloud') || params.get('peer') || '').trim();
+  let cloudBrokerIdx = Math.max(0, Math.min(CLOUD_BROKERS.length - 1, parseInt(params.get('b') || '0', 10) || 0));
+  const cloudToHost = urlCloud ? ('robbilisi/r/' + urlCloud + '/to_host') : '';
+  const cloudToCtrl = urlCloud ? ('robbilisi/r/' + urlCloud + '/to_ctrl') : '';
+  let cloudRetryTimer = null;
 
-  function loadPeerJsScript(cb) {
-    if (typeof window.Peer !== 'undefined') { cb(); return; }
-    const s = document.createElement('script');
-    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-    s.onload = cb;
-    s.onerror = () => {
-      connLed.className = 'led err';
-      statusTxt.textContent = 'PeerJS nicht ladbar (Internet prüfen)';
-      statusTxt.style.color = '#ff6b81';
-    };
-    document.head.appendChild(s);
-  }
-
-  function schedulePeerRetry(delayMs = 2400) {
-    clearTimeout(peerWatchdog);
-    clearTimeout(peerRetryTimer);
-    peerRetryTimer = setTimeout(connectPeerMode, delayMs);
-  }
-
-  function connectPeerMode() {
-    clearTimeout(peerWatchdog);
-    clearTimeout(peerRetryTimer);
-    peerAttempts++;
+  function connectCloudMode() {
+    clearTimeout(cloudRetryTimer);
+    if (mqttClient) { mqttClient.close(); mqttClient = null; }
+    mqttReady = false;
     connLed.className = 'led';
-    statusTxt.textContent = peerAttempts > 1
-      ? ('Verbinde erneut (Versuch ' + peerAttempts + ')...')
-      : 'Direkt-Verbindung (ohne PC)...';
+    statusTxt.textContent = 'Verbinde (Cloud-WSS)...';
     statusTxt.style.color = '#ffa502';
-    if (peerAttempts >= 3) {
-      gameHint.textContent = '💡 Keller-/Gast-WLAN blockt evtl. WebRTC → lokal per START-.bat nutzen!';
-    }
-    loadPeerJsScript(() => {
-      try { if (peer) peer.destroy(); } catch (_) {}
-      peer = new window.Peer(PEER_ICE_CFG);
-      peer.on('open', () => {
-        statusTxt.textContent = peerAttempts > 1
-          ? ('Verbinde mit Bildschirm (#' + peerAttempts + ')...')
-          : 'Verbinde mit Bildschirm...';
-        peerConn = peer.connect(urlPeer, { reliable: true, serialization: 'json' });
-        // 5-Sekunden-Watchdog: verhindert endloses Hängen bei „Verbinde mit Bildschirm...“!
-        clearTimeout(peerWatchdog);
-        peerWatchdog = setTimeout(() => {
-          if (!peerConn || !peerConn.open) {
-            connLed.className = 'led err';
-            statusTxt.textContent = 'Zeitüberschreitung – neuer Versuch...';
-            statusTxt.style.color = '#ff6b81';
-            try { if (peerConn) peerConn.close(); } catch (_) {}
-            schedulePeerRetry(1200);
-          }
-        }, 5000);
-        peerConn.on('open', () => {
-          clearTimeout(peerWatchdog);
-          peerAttempts = 0;
-          connLed.className = 'led ok';
-          statusTxt.textContent = 'Direkt verbunden! Bereit 🎮';
-          statusTxt.style.color = '#7bed9f';
-          pushState(true);
-          sendJson({ type: 'ping', t: Date.now() });
-        });
-        peerConn.on('data', data => {
-          let msg = data;
-          if (typeof data === 'string') { try { msg = JSON.parse(data); } catch { return; } }
-          handleIncomingMsg(msg);
-        });
-        peerConn.on('close', () => {
-          connLed.className = 'led err';
-          statusTxt.textContent = 'Getrennt – verbinde neu...';
-          statusTxt.style.color = '#ff6b81';
-          schedulePeerRetry(1600);
-        });
-        peerConn.on('error', () => {
-          connLed.className = 'led err';
-          statusTxt.textContent = 'Verbindungsfehler – neuer Versuch...';
-          statusTxt.style.color = '#ff6b81';
-          schedulePeerRetry(2000);
-        });
-      });
-      peer.on('error', () => {
+    const brokerUrl = CLOUD_BROKERS[cloudBrokerIdx % CLOUD_BROKERS.length];
+    mqttClient = createMiniMqtt(
+      brokerUrl,
+      cloudToCtrl,
+      () => {
+        mqttReady = true;
+        connLed.className = 'led ok';
+        statusTxt.textContent = 'Verbunden! Bereit 🎮';
+        statusTxt.style.color = '#7bed9f';
+        sendJson({ type: 'hello', role: 'controller' });
+        pushState(true);
+        sendJson({ type: 'ping', t: Date.now() });
+      },
+      raw => {
+        let msg;
+        try { msg = JSON.parse(raw); } catch { return; }
+        if (msg.targetCid && msg.targetCid !== ctrlCid) return;
+        handleIncomingMsg(msg);
+      },
+      () => {
+        mqttReady = false;
         connLed.className = 'led err';
-        statusTxt.textContent = 'Warte auf TV/Spiel-Bildschirm...';
+        statusTxt.textContent = 'Getrennt – verbinde neu...';
         statusTxt.style.color = '#ff6b81';
-        schedulePeerRetry(2200);
-      });
-    });
+        cloudRetryTimer = setTimeout(connectCloudMode, 1600);
+      }
+    );
   }
+  window.addEventListener('beforeunload', () => {
+    if (mqttClient && mqttClient.isOpen()) sendJson({ type: 'bye' });
+  });
 
   // WebSocket-Verbindung (lokaler Node.js WLAN-Server) mit automatischem Reconnect
   function connectWsMode() {
@@ -868,7 +904,7 @@
     ws.onerror = () => { try { ws.close(); } catch (_) {} };
   }
 
-  if (urlPeer) connectPeerMode();
+  if (urlCloud) connectCloudMode();
   else connectWsMode();
 
   // ---- Nintendo DS Steuerkreuz (kontinuierliches Daumen-Gleiten!) ----

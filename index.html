@@ -6579,18 +6579,94 @@ if (isHttpServer) setTimeout(refreshTvAudioBanner, 800);
 // ============================================================================
 // WLAN + PC-FREIER WEBRTC (PEERJS) NINTENDO-DS HANDY-CONTROLLER & QR-CODE!
 // ============================================================================
-let remoteMode = 'none'; // 'ws' (lokaler Node-Server) | 'peer' (GitHub Pages / Urlaub ohne PC)
-let hostPeer = null, peerId = '', peerConns = [], peerReady = false;
-const PEER_ICE_CFG = {
-  config: {
-    iceServers: [
-      { urls: 'stun:stun.l.google.com:19302' },
-      { urls: 'stun:stun1.l.google.com:19302' },
-      { urls: 'stun:stun.cloudflare.com:3478' },
-      { urls: 'stun:global.stun.twilio.com:3478' }
-    ]
+let remoteMode = 'none'; // 'ws' (lokaler Node-Server) | 'peer' (GitHub Pages Cloud-WSS ohne PC!)
+let cloudMqtt = null, cloudBrokerIdx = 0, peerId = '', peerReady = false, cloudFailoverTimer = null;
+const cloudControllers = new Map();
+const CLOUD_BROKERS = [
+  'wss://broker.emqx.io:8084/mqtt',
+  'wss://broker.hivemq.com:8884/mqtt',
+  'wss://test.mosquitto.org:8081'
+];
+function createMiniMqttHost(url, subTopic, onOpen, onMsg, onClose) {
+  function utf8Enc(s) {
+    if (typeof TextEncoder !== 'undefined') return new TextEncoder().encode(s);
+    const u = unescape(encodeURIComponent(s)), a = new Uint8Array(u.length);
+    for (let i = 0; i < u.length; i++) a[i] = u.charCodeAt(i);
+    return a;
   }
-};
+  function utf8Dec(b) {
+    if (typeof TextDecoder !== 'undefined') return new TextDecoder().decode(b);
+    let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+    try { return decodeURIComponent(escape(s)); } catch (_) { return s; }
+  }
+  function encLen(n) {
+    const o = []; do { let b = n % 128; n = Math.floor(n / 128); if (n > 0) b |= 128; o.push(b); } while (n > 0);
+    return o;
+  }
+  function encStr(s) {
+    const b = utf8Enc(s), o = new Uint8Array(2 + b.length);
+    o[0] = (b.length >> 8) & 255; o[1] = b.length & 255; o.set(b, 2); return o;
+  }
+  function cat(parts) {
+    let n = 0; parts.forEach(p => n += p.length);
+    const o = new Uint8Array(n); let off = 0;
+    parts.forEach(p => { o.set(p, off); off += p.length; }); return o;
+  }
+  const sock = new WebSocket(url, 'mqtt');
+  sock.binaryType = 'arraybuffer';
+  let rx = new Uint8Array(0), pingIv = null, closed = false, connacked = false;
+  const cid = 'rlh_' + Math.random().toString(36).slice(2, 10);
+  const api = {
+    isOpen: () => connacked && sock.readyState === 1,
+    publish(topic, obj) {
+      if (!connacked || sock.readyState !== 1) return;
+      const body = cat([encStr(topic), utf8Enc(typeof obj === 'string' ? obj : JSON.stringify(obj))]);
+      sock.send(cat([new Uint8Array([0x30, ...encLen(body.length)]), body]));
+    },
+    close() { closed = true; clearInterval(pingIv); try { sock.close(); } catch (_) {} }
+  };
+  sock.onopen = () => {
+    const body = cat([new Uint8Array([0, 4, 77, 81, 84, 84, 4, 2, 0, 30]), encStr(cid)]);
+    sock.send(cat([new Uint8Array([0x10, ...encLen(body.length)]), body]));
+  };
+  sock.onmessage = ev => {
+    rx = cat([rx, new Uint8Array(ev.data)]);
+    let off = 0;
+    while (off + 2 <= rx.length) {
+      const hdr = rx[off];
+      let mult = 1, rem = 0, idx = off + 1, done = false;
+      while (idx < rx.length) {
+        const b = rx[idx++]; rem += (b & 127) * mult;
+        if ((b & 128) === 0) { done = true; break; }
+        mult *= 128; if (mult > 2097152) { sock.close(); return; }
+      }
+      if (!done || idx + rem > rx.length) break;
+      const pType = hdr & 0xF0;
+      const body = rx.subarray(idx, idx + rem);
+      if (pType === 0x20 && body[1] === 0 && !connacked) {
+        connacked = true;
+        const sb = cat([new Uint8Array([0, 1]), encStr(subTopic), new Uint8Array([0])]);
+        sock.send(cat([new Uint8Array([0x82, ...encLen(sb.length)]), sb]));
+        pingIv = setInterval(() => { if (sock.readyState === 1) sock.send(new Uint8Array([0xC0, 0x00])); }, 20000);
+        onOpen(api);
+      } else if (pType === 0x30) {
+        const tLen = (body[0] << 8) | body[1];
+        const qos = (hdr >> 1) & 3;
+        const pStart = 2 + tLen + (qos > 0 ? 2 : 0);
+        onMsg(utf8Dec(body.subarray(pStart)));
+      }
+      off = idx + rem;
+    }
+    rx = rx.subarray(off);
+  };
+  const drop = () => {
+    clearInterval(pingIv); connacked = false;
+    if (!closed) { closed = true; onClose(); }
+  };
+  sock.onclose = drop;
+  sock.onerror = () => { try { sock.close(); } catch (_) {} };
+  return api;
+}
 const wlanRoomId = (() => {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let out = '';
@@ -6664,8 +6740,8 @@ function renderQrForIp(ip, port) {
 function renderQrForPeer() {
   const base = getBaseDirUrl();
   const activePeerId = peerId || peerHostId;
-  const ctrlUrl = base + 'controller.html?peer=' + encodeURIComponent(activePeerId);
-  document.getElementById('qrUrlText').textContent = ctrlUrl + '  (Direkt-Modus ohne PC)';
+  const ctrlUrl = base + 'controller.html?cloud=' + encodeURIComponent(activePeerId) + '&b=' + cloudBrokerIdx;
+  document.getElementById('qrUrlText').textContent = ctrlUrl + '  (Cloud-WSS ohne PC)';
   document.getElementById('tvUrlText').textContent = base;
   const selRow = document.getElementById('qrIpRow');
   if (selRow) selRow.style.display = 'none';
@@ -6727,8 +6803,8 @@ function broadcastSaveSync(toastMsg = '') {
   };
   if (remoteMode === 'ws' && wlanWs && wlanWs.readyState === 1) {
     wlanWs.send(JSON.stringify(payload));
-  } else if (remoteMode === 'peer') {
-    peerConns.forEach(c => { if (c.open) { try { c.send(payload); } catch (_) {} } });
+  } else if (remoteMode === 'peer' && cloudMqtt && cloudMqtt.isOpen()) {
+    cloudMqtt.publish('robbilisi/r/' + (peerId || peerHostId) + '/to_ctrl', payload);
   }
 }
 
@@ -6802,9 +6878,9 @@ function handleRemoteAction(name) {
 function recomputePeerInputs() {
   const prevDown = remoteState.down;
   const merged = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
-  peerConns.forEach(c => {
-    if (!c.open || !c._state) return;
-    for (const k in merged) if (c._state[k]) merged[k] = true;
+  cloudControllers.forEach(c => {
+    if (!c || !c.state) return;
+    for (const k in merged) if (c.state[k]) merged[k] = true;
   });
   Object.assign(remoteState, merged);
   if (remoteState.down && !prevDown && state === 'playing' && !showCfg && gameMode === 'smb1' && vwUp.driving && !inCave) {
@@ -6813,9 +6889,9 @@ function recomputePeerInputs() {
 }
 
 function broadcastPeerStatus() {
-  const openList = peerConns.filter(c => c.open);
-  const payload = { type: 'status', games: 1, controllers: openList.length };
-  openList.forEach(c => { try { c.send(payload); } catch (_) {} });
+  if (cloudMqtt && cloudMqtt.isOpen()) {
+    cloudMqtt.publish('robbilisi/r/' + (peerId || peerHostId) + '/to_ctrl', { type: 'status', games: 1, controllers: cloudControllers.size });
+  }
 }
 
 function syncRemoteGameState() {
@@ -6830,79 +6906,93 @@ function syncRemoteGameState() {
     const msg = { type: 'gameState', label: lbl, driving: !!vwUp.driving };
     if (remoteMode === 'ws' && wlanWs && wlanWs.readyState === 1) {
       wlanWs.send(JSON.stringify(msg));
-    } else if (remoteMode === 'peer') {
-      peerConns.forEach(c => { if (c.open) { try { c.send(msg); } catch (_) {} } });
+    } else if (remoteMode === 'peer' && cloudMqtt && cloudMqtt.isOpen()) {
+      cloudMqtt.publish('robbilisi/r/' + (peerId || peerHostId) + '/to_ctrl', msg);
     }
   }
 }
 
+setInterval(() => {
+  if (remoteMode !== 'peer' || cloudControllers.size === 0) return;
+  const now = Date.now();
+  let removed = false;
+  cloudControllers.forEach((v, k) => { if (now - v.lastSeen > 10000) { cloudControllers.delete(k); removed = true; } });
+  if (removed) {
+    recomputePeerInputs();
+    updateControllerBadgeUI(cloudControllers.size, wlanControllers);
+    broadcastPeerStatus();
+  }
+}, 3000);
+
 function initPeerRemote(forceRestart = false) {
-  if (!forceRestart && remoteMode === 'peer' && hostPeer && !hostPeer.destroyed) return;
+  if (!forceRestart && remoteMode === 'peer' && cloudMqtt && cloudMqtt.isOpen()) return;
   remoteMode = 'peer';
   peerReady = false;
-  const startPeer = () => {
-    try { if (hostPeer) hostPeer.destroy(); } catch (_) {}
-    hostPeer = new window.Peer(peerHostId, PEER_ICE_CFG);
-    hostPeer.on('open', id => {
-      peerId = id;
+  peerId = peerHostId;
+  clearTimeout(cloudFailoverTimer);
+  if (cloudMqtt) { cloudMqtt.close(); cloudMqtt = null; }
+  const toHostTopic = 'robbilisi/r/' + peerId + '/to_host';
+  const toCtrlTopic = 'robbilisi/r/' + peerId + '/to_ctrl';
+  const brokerUrl = CLOUD_BROKERS[cloudBrokerIdx % CLOUD_BROKERS.length];
+  cloudFailoverTimer = setTimeout(() => {
+    if (!peerReady && remoteMode === 'peer') {
+      cloudBrokerIdx = (cloudBrokerIdx + 1) % CLOUD_BROKERS.length;
+      initPeerRemote(true);
+    }
+  }, 4000);
+  cloudMqtt = createMiniMqttHost(
+    brokerUrl,
+    toHostTopic,
+    () => {
+      clearTimeout(cloudFailoverTimer);
       peerReady = true;
       if (document.getElementById('qrModal').classList.contains('open')) renderQrForPeer();
-      updateControllerBadgeUI(peerConns.filter(c => c.open).length, wlanControllers);
-    });
-    hostPeer.on('disconnected', () => {
-      peerReady = false;
-      try { if (hostPeer && !hostPeer.destroyed) hostPeer.reconnect(); } catch (_) {}
-    });
-    hostPeer.on('connection', conn => {
-      conn._state = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
-      conn._seq = 0;
-      peerConns.push(conn);
-      conn.on('open', () => {
-        const prev = wlanControllers;
-        const cnt = peerConns.filter(c => c.open).length;
-        updateControllerBadgeUI(cnt, prev);
-        broadcastPeerStatus();
-      });
-      conn.on('data', data => {
-        let msg = data;
-        if (typeof data === 'string') { try { msg = JSON.parse(data); } catch { return; } }
-        if (!msg || typeof msg !== 'object') return;
-        if (msg.type === 'ping') {
-          try { conn.send({ type: 'pong', t: msg.t }); } catch (_) {}
-        } else if (msg.type === 'input' && msg.state) {
-          if (typeof msg.seq === 'number' && msg.seq < conn._seq) return;
-          if (typeof msg.seq === 'number') conn._seq = msg.seq;
-          if (typeof msg.pingMs === 'number' && msg.pingMs > 0) remotePingMs = remotePingMs ? (remotePingMs * 0.7 + msg.pingMs * 0.3) : msg.pingMs;
-          conn._state = msg.state;
-          recomputePeerInputs();
-        } else if (msg.type === 'action') {
-          handleRemoteAction(msg.name);
-        } else if (msg.type === 'saveCmd') {
-          handleRemoteSaveCmd(msg);
-        }
-      });
-      const onDrop = () => {
-        peerConns = peerConns.filter(c => c !== conn);
+      updateControllerBadgeUI(cloudControllers.size, wlanControllers);
+    },
+    raw => {
+      let msg;
+      try { msg = JSON.parse(raw); } catch { return; }
+      if (!msg || typeof msg !== 'object') return;
+      const cid = msg.cid || 'anon';
+      if (msg.type === 'bye') {
+        cloudControllers.delete(cid);
         recomputePeerInputs();
-        updateControllerBadgeUI(peerConns.filter(c => c.open).length, wlanControllers);
+        updateControllerBadgeUI(cloudControllers.size, wlanControllers);
         broadcastPeerStatus();
-      };
-      conn.on('close', onDrop);
-      conn.on('error', onDrop);
-    });
-    hostPeer.on('error', () => {
+        return;
+      }
+      const isNew = !cloudControllers.has(cid);
+      let entry = cloudControllers.get(cid);
+      if (!entry) {
+        entry = { state: { left: false, right: false, up: false, down: false, jump: false, shoot: false }, seq: 0, lastSeen: Date.now() };
+        cloudControllers.set(cid, entry);
+      }
+      entry.lastSeen = Date.now();
+      if (isNew || msg.type === 'hello') {
+        updateControllerBadgeUI(cloudControllers.size, wlanControllers);
+        broadcastPeerStatus();
+      }
+      if (msg.type === 'ping') {
+        if (cloudMqtt && cloudMqtt.isOpen()) cloudMqtt.publish(toCtrlTopic, { type: 'pong', t: msg.t, targetCid: cid });
+      } else if (msg.type === 'input' && msg.state) {
+        if (typeof msg.seq === 'number' && msg.seq < entry.seq && (entry.seq - msg.seq) < 50) return;
+        if (typeof msg.seq === 'number') entry.seq = msg.seq;
+        if (typeof msg.pingMs === 'number' && msg.pingMs > 0) remotePingMs = remotePingMs ? (remotePingMs * 0.7 + msg.pingMs * 0.3) : msg.pingMs;
+        entry.state = msg.state;
+        recomputePeerInputs();
+      } else if (msg.type === 'action') {
+        handleRemoteAction(msg.name);
+      } else if (msg.type === 'saveCmd') {
+        handleRemoteSaveCmd(msg);
+      }
+    },
+    () => {
       peerReady = false;
-      setTimeout(() => { if (remoteMode === 'peer' && (!hostPeer || hostPeer.destroyed)) initPeerRemote(true); }, 3000);
-    });
-  };
-  if (typeof window.Peer !== 'undefined') {
-    startPeer();
-  } else {
-    const s = document.createElement('script');
-    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-    s.onload = startPeer;
-    document.head.appendChild(s);
-  }
+      if (remoteMode === 'peer') {
+        setTimeout(() => initPeerRemote(true), 2000);
+      }
+    }
+  );
 }
 
 function initWlanRemote() {
